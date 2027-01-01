@@ -18601,7 +18601,7 @@ window.GM = window.GM || {};
     return k * k * (3 - 2 * k);
   };
   const T = () => window.THREE;
-  let glOK = null;
+  let glOK = null, glWhy = '';
   // WebGL on a real graphics chip (software renderers are far too slow for this).
   const webgl = () => {
     if (glOK != null) return glOK;
@@ -18609,10 +18609,20 @@ window.GM = window.GM || {};
       const c = document.createElement('canvas');
       const gl = window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl'));
       glOK = !!gl;
-      if (gl && !window.GM_FORCE3D) {
+      if (!gl) glWhy = 'WebGL unavailable or turned off in the browser';
+      let forced = false;
+      try {
+        forced = localStorage.getItem('gridironGM.force3d') === '1';
+      } catch (e) {
+        /* ignore */
+      }
+      if (gl && !window.GM_FORCE3D && !forced) {
         const dbg = gl.getExtension('WEBGL_debug_renderer_info');
         const name = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
-        if (/swiftshader|llvmpipe|software|basic render/i.test(name)) glOK = false;
+        if (/swiftshader|llvmpipe|software|basic render/i.test(name)) {
+          glOK = false;
+          glWhy = 'software renderer: ' + name.slice(0, 60);
+        }
       }
       const lose = gl && gl.getExtension('WEBGL_lose_context');
       if (lose) lose.loseContext();
@@ -18621,6 +18631,40 @@ window.GM = window.GM || {};
     }
     return glOK;
   };
+  // Why the 3D stadium is (or is not) showing, kept so Settings can say it plainly.
+  const status3D = (msg) => {
+    try {
+      localStorage.setItem('gridironGM.3d', JSON.stringify({ msg, at: Date.now() }));
+    } catch (e) {
+      /* private mode */
+    }
+  };
+  GM.status3D = () => {
+    if (!T()) return 'Off: the 3D engine did not load.';
+    if (GM.F && GM.F.on && !GM.F.on('field3d')) return 'Off: switched off below.';
+    webgl();
+    if (!glOK) return 'Off: this browser reports no graphics chip for 3D (' + (glWhy || 'no WebGL') + ').';
+    try {
+      const j = JSON.parse(localStorage.getItem('gridironGM.3d') || 'null');
+      if (j && j.msg) return j.msg;
+    } catch (e) {
+      /* ignore */
+    }
+    return 'On: starts with your next live game.';
+  };
+  // "Try 3D anyway" in Settings: skip the graphics-chip check on this device.
+  document.addEventListener('click', (ev) => {
+    const b = ev.target.closest && ev.target.closest('[data-act="force3d"]');
+    if (!b) return;
+    try {
+      const on = localStorage.getItem('gridironGM.force3d') === '1';
+      localStorage.setItem('gridironGM.force3d', on ? '0' : '1');
+      localStorage.removeItem('gridironGM.3d');
+      b.textContent = on ? 'Try 3D anyway' : 'Trying 3D: reload the page, then start a live game';
+    } catch (e) {
+      /* ignore */
+    }
+  });
   const want3D = (f) => !!T() && GM.F && GM.F.on && GM.F.on('field3d') && !f._r3fail && webgl();
 
   // Body measurements in yards (a 6-foot-2 player is about 2.05 yards tall).
@@ -20093,7 +20137,7 @@ void main(){
     }
     size() {
       const f = this.f;
-      const dpr = Math.min(window.devicePixelRatio || 1, this.tier >= 1 ? 1 : 1.75);
+      const dpr = Math.min(window.devicePixelRatio || 1, this.tier >= 4 ? 0.55 : this.tier >= 3 ? 0.75 : this.tier >= 1 ? 1 : 1.75);
       if (this._w !== f.w || this._h !== f.h || this._dpr !== dpr) {
         this._w = f.w;
         this._h = f.h;
@@ -21373,7 +21417,14 @@ void main(){
         this.ft = this.ft == null ? d : this.ft * 0.95 + d * 0.05;
         this._nFrames = (this._nFrames || 0) + 1;
         // Still crawling at the lowest quality: hand back to the drawn field.
-        if (this._nFrames > 150 && this.ft > 90 && (this.tier || 0) >= 2 && !window.GM_FORCE3D) throw new Error('too slow for 3D');
+        // Lighter still before giving up: no shadows, then a lower resolution.
+        if (this._nFrames > 120 && this.ft > 42 && (this.tier || 0) >= 2 && (this.tier || 0) < 4) {
+          this.tier = (this.tier || 0) + 1;
+          this._nFrames = 0;
+          if (this.tier >= 3) this.renderer.shadowMap.enabled = false;
+          this._dpr = null;
+        }
+        if (this._nFrames > 240 && this.ft > 110 && (this.tier || 0) >= 4 && !window.GM_FORCE3D) throw new Error('too slow for 3D on this device (' + Math.round(1000 / this.ft) + ' frames a second at the lowest quality)');
         if (this._nFrames > 120 && this.ft > 42 && (this.tier || 0) < 2) {
           this.tier = (this.tier || 0) + 1;
           this._nFrames = 0;
@@ -21899,11 +21950,19 @@ void main(){
   Field.prototype.drawBroadcast = function (now) {
     if (want3D(this)) {
       try {
-        return draw3D.call(this, now);
+        const out = draw3D.call(this, now);
+        if (!this._r3ok && this.r3 && this.r3._nFrames > 60) {
+          this._r3ok = true;
+          status3D('On: the last live game ran in 3D.');
+        }
+        return out;
       } catch (err) {
         this._r3fail = true;
         if (this.r3) this.r3.show(false);
         if (window.console) console.warn('3D field off:', err);
+        const why = String((err && err.message) || err).slice(0, 140);
+        status3D('Off last game: ' + why + '.');
+        if (GM.UI && GM.UI.toast) GM.UI.toast('3D stadium off: ' + why);
       }
     }
     if (this.r3) this.r3.show(false);
@@ -34888,6 +34947,7 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     const look = `<section class="panel stack"><h3>Game look</h3>
       ${sw('toyplayers', 'Toy players', 'Electric-football toy figures. Off for realistic players.')}
       ${sw('field3d', '3D stadium', 'Off for the flat 2D field (faster on older devices).')}
+      <p class="muted small">3D status: ${esc(GM.status3D ? GM.status3D() : 'unknown')} <button class="btn small ghost" data-act="force3d">${localStorage.getItem('gridironGM.force3d') === '1' ? 'Stop forcing 3D' : 'Try 3D anyway'}</button></p>
       ${sw('sound', 'Sound', 'Crowd, whistles and the board hum.')}</section>`;
     return look + kept.join('');
   };
