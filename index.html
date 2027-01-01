@@ -16246,6 +16246,7 @@ window.GM = window.GM || {};
       // Speed (yards a second), heading and acceleration, for strides that match the ground covered.
       const nowF = performance.now();
       const dtF = st.lt ? U.clamp((nowF - st.lt) / 1000, 0.004, 0.1) : 0.016;
+      st.dtC = dtF;
       st.lt = nowF;
       const vNow = moved / dtF;
       const vPrev = st.v || 0;
@@ -16323,7 +16324,14 @@ window.GM = window.GM || {};
       const running = rm ? st.run : moved > 0.012 && !bench;
       const stride = (running ? (rm ? U.clamp((st.v || 0) / 8, 0.4, 1) : U.clamp(moved * 9, 0.5, 1)) : 0) * (!ref && !bench && (!GM.F.on || GM.F.on('toyplayers')) ? 0 : 1);
       // Stride length grows with speed (about 1.6 yards a step at full speed), so planted feet don't slide.
-      const strideLen = U.clamp(1.4 + (st.v || 0) * 0.3, 1.6, 4.4);
+      // Everyone moves a little differently: stride, arm carry, lean, bounce and rhythm.
+      if (!st.pers) {
+        let hsh = ((a.i || 0) * 2654435761 + (a.pos || '').length * 40503 + (side === 'home' ? 97 : 13) + (e.seed || 0) * 7919) >>> 0;
+        const rnd = () => ((hsh = (hsh * 1103515245 + 12345) >>> 0) / 4294967296);
+        st.pers = { stride: 0.86 + rnd() * 0.28, lean: -0.05 + rnd() * 0.11, bounce: 0.65 + rnd() * 0.7, cadence: 0.92 + rnd() * 0.16, seed: rnd() * 100, elbow: -0.1 + rnd() * 0.2 };
+      }
+      const pers = st.pers, organic = !GM.F.on || !GM.F.on('toyplayers');
+      const strideLen = U.clamp(1.4 + (st.v || 0) * 0.3, 1.6, 4.4) * (organic ? pers.cadence : 1);
       if (rm) st.ph = (st.ph || 0) + (moved < 3 ? (moved * Math.PI * 2) / strideLen : 0);
       // Which way he's facing relative to the camera: side-on, toward us or away.
       let hX = st.hx, hY = st.hy;
@@ -16349,6 +16357,10 @@ window.GM = window.GM || {};
       if (a.hurdles) for (const h of a.hurdles) if (t > h && t < h + 0.08) crouch = Math.max(crouch, Math.sin(((t - h) / 0.08) * Math.PI) * 0.9);
       let kickK = a.kickAt != null ? U.clamp((t - (a.kickAt - 0.05)) / 0.12, 0, 1) : 0;
       if (e.kicker) kickK = ((performance.now() / 2600) % 1) < 0.18 ? ((performance.now() / 2600) % 1) / 0.18 : 0;
+      if (!ref && !bench && (!GM.F.on || !GM.F.on('toyplayers'))) {
+        const kc = 1 - Math.exp(-(st.lt && st.dtC ? st.dtC : 0.016) / 0.09);
+        crouch = st.crS = st.crS == null ? crouch : st.crS + (crouch - st.crS) * kc;
+      }
       // Tackles: the carrier and tackler go to the ground.
       let fall = 0, fallSide = 1, fallDepth = 0;
       const tk = s.tackle;
@@ -16433,8 +16445,22 @@ window.GM = window.GM || {};
         ctx.fill();
       }
       ctx.save();
-      const bounce = this.tvLook && running && fall === 0 ? Math.abs(Math.cos(rm ? st.ph : st.dist * 3.4)) * H * 0.035 * stride : 0;
-      ctx.translate(cx, cy - (a.lift ? a.lift(t) * k : 0) - bounce);
+      const bounce = this.tvLook && running && fall === 0 ? Math.abs(Math.cos(rm ? st.ph : st.dist * 3.4)) * H * 0.035 * stride * (organic ? pers.bounce : 1) : 0;
+      // Weight moves from foot to foot when running (seen from the front), and a standing
+      // player shifts his weight now and then instead of freezing like a statue.
+      let sway = 0, roll = 0;
+      if (organic && !bench && fall === 0) {
+        const tn = performance.now() / 1000;
+        if (running) {
+          sway = Math.sin(rm ? st.ph : st.dist * 3.4) * H * 0.014 * (1 - k3) * stride;
+          roll = Math.sin(rm ? st.ph : st.dist * 3.4) * 0.035 * stride;
+        } else if (crouch < 0.3) {
+          sway = (Math.sin(tn * 0.7 + pers.seed) + Math.sin(tn * 1.9 + pers.seed * 2) * 0.35) * H * 0.008;
+          roll = Math.sin(tn * 0.6 + pers.seed) * 0.02;
+        }
+      }
+      ctx.translate(cx + sway, cy - (a.lift ? a.lift(t) * k : 0) - bounce);
+      if (roll) ctx.rotate(roll);
       if (fall > 0) {
         ctx.rotate(fall * 1.4 * fallSide * (1 - fallDepth * 0.8));
         if (fallDepth > 0.2) ctx.scale(1, 1 - fall * 0.62 * fallDepth);
@@ -16454,6 +16480,12 @@ window.GM = window.GM || {};
         if (a === tk.carrier && t > tk.at - 0.05 && t <= tk.at) lean = 0.5;
       }
       if (rm && s && s.sackerA === a && t > 0.12 && t < 0.3) lean = 0.55;
+      // Poses blend into each other over a fraction of a second instead of snapping.
+      if (organic && !ref && !bench) {
+        const target = lean + (running ? pers.lean : pers.lean * 0.3);
+        const kb = fall > 0 ? 1 : 1 - Math.exp(-dtF / 0.11);
+        lean = st.leanS = st.leanS == null ? target : st.leanS + (target - st.leanS) * kb;
+      }
       const leanX = lean * k3;
       const sw0 = !GM.F.on || GM.F.on('toyplayers')
         ? H * (big ? 0.36 : slim ? 0.3 : 0.33) * (1 + (1 - k3) * 0.32)
@@ -16462,7 +16494,7 @@ window.GM = window.GM || {};
       const L1 = 0.25 * H, L2 = 0.245 * H;
       const leg = (ph, far) => {
         const phase = ph0 + (ph > 0 ? Math.PI : 0);
-        let swing = running ? Math.sin(phase) * (rm ? U.clamp(strideLen * 0.21, 0.4, 0.95) : 0.75 * stride) : celebrate ? ph * 0.12 : ph * 0.06;
+        let swing = running ? Math.sin(phase) * (rm ? U.clamp(strideLen * 0.21, 0.4, 0.95) : 0.75 * stride) * (organic ? pers.stride : 1) : celebrate ? ph * 0.12 : ph * 0.06;
         // The kicking leg whips through the ball.
         if (kickK > 0 && kickK < 1 && !far) swing = -0.7 + kickK * 2.4;
         const thigh = swing + crouch * 0.95;
@@ -16815,6 +16847,17 @@ window.GM = window.GM || {};
         const sx = Math.sin(leanX) * 0.28 * H, sy = hipY - Math.cos(leanX) * 0.27 * H;
         ctx.save();
         ctx.translate((1 - k3) * sw0 * 0.62 * (far ? -1 : 1), 0);
+        if (organic && !ref && !bench) {
+          // Arms carry a little differently per player and ease between poses.
+          if (running) bend += pers.elbow;
+          const key = far ? 'armF' : 'armN', prev = st[key];
+          const ka = 1 - Math.exp(-dtF / (running ? 0.04 : 0.09));
+          if (prev && fall === 0) {
+            ang = prev.a + (ang - prev.a) * ka;
+            bend = prev.b + (bend - prev.b) * ka;
+          }
+          st[key] = { a: ang, b: bend };
+        }
         const ua = ang, la = ang - bend;
         const ex = sx + Math.sin(ua) * 0.15 * H * k3, ey = sy + Math.cos(ua) * 0.15 * H;
         const hx = ex + Math.sin(la) * 0.145 * H * k3, hy = ey + Math.cos(la) * 0.145 * H;
@@ -17214,7 +17257,8 @@ window.GM = window.GM || {};
         return;
       }
       // Head: helmet with stripe, logo and facemask (officials wear a cap).
-      const hx = Math.sin(leanX) * 0.36 * H + H * 0.015 * k3, hy = hipY - Math.cos(leanX) * 0.36 * H - H * 0.035 + (typeof breathe === 'number' ? breathe : 0);
+      const look2 = organic && !running && !bench && fall === 0 && crouch < 0.3 ? Math.sin(performance.now() / 1300 + pers.seed * 3) * H * 0.006 : 0;
+      const hx = Math.sin(leanX) * 0.36 * H + H * 0.015 * k3 + look2, hy = hipY - Math.cos(leanX) * 0.36 * H - H * 0.035 + (typeof breathe === 'number' ? breathe : 0);
       const hr = H * 0.078;
       ctx.fillStyle = skin;
       ctx.fillRect(hx - hr * 0.35, hy + hr * 0.4, hr * 0.7, hr * 0.7);
