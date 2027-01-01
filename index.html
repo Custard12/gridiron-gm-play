@@ -19956,6 +19956,66 @@ window.GM = window.GM || {};
     sh.texCache[key] = tx;
     return tx;
   }
+  // Jersey sleeves: the body color with two trim stripes just above the hem and a cuff.
+  function sleeveTex(base, stripe) {
+    const sh = shared();
+    const key = 'sleeve|' + base + '|' + stripe;
+    sh.texCache = sh.texCache || {};
+    if (sh.texCache[key]) return sh.texCache[key];
+    const cv = document.createElement('canvas');
+    cv.width = 8;
+    cv.height = 256;
+    const g = cv.getContext('2d');
+    g.fillStyle = base;
+    g.fillRect(0, 0, 8, 256);
+    // v runs 0 (hem) to 1 (shoulder); canvas y is flipped.
+    const band = (v0, v1, c) => {
+      g.fillStyle = c;
+      g.fillRect(0, (1 - v1) * 256, 8, (v1 - v0) * 256);
+    };
+    if (stripe) {
+      band(0.2, 0.215, stripe);
+      band(0.235, 0.262, stripe);
+      band(0.285, 0.312, stripe);
+    }
+    const tx = canvasTex(cv);
+    sh.texCache[key] = tx;
+    return tx;
+  }
+  // Pants fabric: a fine stretch weave, a seam down each side and creases behind the knee.
+  let PNORM = null;
+  function pantsNormTex() {
+    if (PNORM) return PNORM;
+    const THREE = T();
+    const N = 256;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = N;
+    const g = cv.getContext('2d');
+    const img = g.createImageData(N, N);
+    const TAU = Math.PI * 2;
+    const hgt = (x, y) => {
+      const u = x / N, v = 1 - y / N; // v = 0 at the knee end of the thigh
+      const weave = Math.sin(u * TAU * 90) * Math.sin(v * TAU * 60) * 0.05;
+      const seam = Math.exp(-(((u - 0.25) * 90) ** 2)) + Math.exp(-(((u - 0.75) * 90) ** 2));
+      const back = Math.exp(-(((u - 0.5) / 0.12) ** 2));
+      const creases = Math.sin(v * TAU * 9 + Math.sin(u * TAU * 3) * 0.8) * back * Math.max(0, 1 - v / 0.3) * 0.9;
+      const drape = Math.sin(u * TAU * 5 + v * 4) * 0.12 * Math.max(0, (v - 0.6) / 0.4);
+      return weave - seam * 0.6 + creases + drape;
+    };
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const dx = hgt((x + 1) % N, y) - hgt((x - 1 + N) % N, y), dy = hgt(x, Math.min(N - 1, y + 1)) - hgt(x, Math.max(0, y - 1));
+      const nx = -dx * 1.4, ny = dy * 1.4, l = Math.hypot(nx, ny, 1);
+      const i = (y * N + x) * 4;
+      img.data[i] = ((nx / l) * 0.5 + 0.5) * 255;
+      img.data[i + 1] = ((ny / l) * 0.5 + 0.5) * 255;
+      img.data[i + 2] = ((1 / l) * 0.5 + 0.5) * 255;
+      img.data[i + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    PNORM = new THREE.CanvasTexture(cv);
+    PNORM.wrapS = THREE.RepeatWrapping;
+    return PNORM;
+  }
   // Game socks: team color with two bands up near the knee.
   function sockTex(base, band) {
     const sh = shared();
@@ -20480,14 +20540,46 @@ void main(){
 
   /* ---------- the skinned body: one mesh, weighted to the skeleton ---------- */
   // Bones: 0 hips, 1 torso, 2 head, 3/4 left shoulder/elbow, 5/6 right, 7/8/9 left hip/knee/ankle, 10/11/12 right.
-  function skinGeo() {
+  // Muscle shape on the round lathe parts: f = front (+z), b = back, sd = side, y = height in the part.
+  const bumpY = (y, c, w) => Math.exp(-(((y - c) / w) ** 2));
+  const BODY = {
+    chest: (y, f, b, sd, big) => 0.055 * f * bumpY(y, 0.42, 0.08) + 0.045 * sd * bumpY(y, 0.3, 0.1) - 0.03 * f * bumpY(y, 0.12, 0.07) + (big ? 0.2 * f * bumpY(y, 0.13, 0.13) + 0.07 * sd * bumpY(y, 0.15, 0.14) - 0.055 * f * bumpY(y, 0.42, 0.08) : 0),
+    hips: (y, f, b, sd, big) => 0.13 * b * bumpY(y, -0.03, 0.07) - 0.03 * f * bumpY(y, 0, 0.1) + (big ? 0.025 + 0.06 * f * bumpY(y, 0.1, 0.06) : 0),
+    thigh: (y, f, b, sd, big) => 0.07 * f * bumpY(y, -0.2, 0.12) + 0.05 * b * bumpY(y, -0.16, 0.12) - 0.05 * sd * bumpY(y, -0.36, 0.1) - 0.04 * bumpY(y, -0.02, 0.06) + (big ? 0.05 : 0),
+    calf: (y, f, b, sd, big) => 0.17 * b * bumpY(y, -0.14, 0.08) - 0.07 * f * bumpY(y, -0.26, 0.15) + (big ? 0.05 : 0),
+    // The sleeve follows the arm's muscles with room to spare, so the biceps never poke through.
+    sleeve: (y, f, b, sd, big) => 0.14 * f * bumpY(y, -0.15, 0.08) + 0.1 * b * bumpY(y, -0.1, 0.09) + (big ? 0.1 : 0.01),
+    upper: (y, f, b, sd, big) => 0.11 * f * bumpY(y, -0.16, 0.07) + 0.08 * b * bumpY(y, -0.1, 0.08) + (big ? 0.08 : 0),
+    fore: (y, f, b, sd, big) => 0.09 * sd * bumpY(y, -0.08, 0.08) - 0.05 * f * bumpY(y, -0.22, 0.08) + (big ? 0.06 : 0),
+  };
+  function skinGeo(variant = 'std') {
     const sh = shared();
-    if (sh.skinGeo) return sh.skinGeo;
+    sh.skinGeos = sh.skinGeos || {};
+    if (sh.skinGeos[variant]) return sh.skinGeos[variant];
+    const big = variant === 'big';
     const THREE = T();
     const pos = [], nor = [], uvs = [], si = [], sw = [], idx = [], groups = [];
     const lathe = (pts, seg = 18) => new THREE.LatheGeometry(pts.map(([r, y]) => new THREE.Vector2(r, y)), seg);
     const cl = (v) => Math.max(0, Math.min(1, v));
-    const add = (geo, off, sz, mi, wf) => {
+    const add = (geo, off, sz, mi, wf, shape) => {
+      if (shape) {
+        // Push the muscles out, then re-light the surface, welding the lathe's seam.
+        const P = geo.attributes.position;
+        for (let i = 0; i < P.count; i++) {
+          const x = P.getX(i), y = P.getY(i), z = P.getZ(i), r = Math.hypot(x, z);
+          if (r < 1e-5) continue;
+          const k = 1 + BODY[shape](y, Math.max(0, z / r), Math.max(0, -z / r), Math.abs(x / r), big);
+          P.setXYZ(i, x * k, y, z * k);
+        }
+        geo.computeVertexNormals();
+        const np = geo.parameters.points.length, segs = geo.parameters.segments, N = geo.attributes.normal;
+        for (let j = 0; j < np; j++) {
+          const a = j, b = segs * np + j;
+          const nx = N.getX(a) + N.getX(b), ny = N.getY(a) + N.getY(b), nz = N.getZ(a) + N.getZ(b), l = Math.hypot(nx, ny, nz) || 1;
+          N.setXYZ(a, nx / l, ny / l, nz / l);
+          N.setXYZ(b, nx / l, ny / l, nz / l);
+        }
+      }
       const pa = geo.attributes.position, na = geo.attributes.normal, ua = geo.attributes.uv;
       const base = pos.length / 3, start = idx.length;
       for (let i = 0; i < pa.count; i++) {
@@ -20513,42 +20605,42 @@ void main(){
     add(lathe([[0, 0], [0.17, 0.0], [0.185, 0.1], [0.205, 0.24], [0.235, 0.4], [0.245, 0.5], [0.215, 0.58], [0.1, 0.64], [0, 0.645]], 22), [0, 1.04, 0], 0.74, 0, (y) => {
       const wh = 0.5 * cl(1 - y / 0.12);
       return [[1, 1 - wh], [0, wh]];
-    });
+    }, 'chest');
     // Hips and seat of the pants.
     add(lathe([[0, -0.17], [0.13, -0.15], [0.182, -0.07], [0.196, 0.02], [0.19, 0.1], [0.175, 0.14], [0, 0.15]], 20), [0, 1.0, 0], 0.78, 1, (y, x) => {
       const lw = cl((-0.04 - y) / 0.12) * 0.6;
       return [[0, 1 - lw], [x >= 0 ? 7 : 10, lw]];
-    });
+    }, 'hips');
     for (const [k, x] of [[0, 0.115], [1, -0.115]]) {
       const HP = k ? 10 : 7, KN = HP + 1, AN = HP + 2;
       // Thigh: the pants, full at the top and tapering to the knee pad.
       add(lathe([[0, -0.5], [0.084, -0.48], [0.096, -0.42], [0.113, -0.28], [0.127, -0.13], [0.129, -0.02], [0.112, 0.04], [0, 0.06]]), [x, 1.0, 0], 0.92, 1, (y) => {
         const up = 0.45 * cl((y + 0.1) / 0.15), dn = 0.5 * cl((-0.39 - y) / 0.1);
         return [[HP, 1 - up - dn], [0, up], [KN, dn]];
-      });
+      }, 'thigh');
       // Calf in the sock: the muscle high, thin at the ankle.
       add(lathe([[0, -0.5], [0.054, -0.47], [0.06, -0.4], [0.079, -0.26], [0.094, -0.14], [0.09, -0.05], [0.083, 0.0], [0, 0.04]]), [x, 0.53, 0], 1, 2, (y) => {
         const up = 0.5 * cl((y + 0.07) / 0.1), dn = 0.6 * cl((-0.42 - y) / 0.07);
         return [[KN, 1 - up - dn], [HP, up], [AN, dn]];
-      });
+      }, 'calf');
     }
     for (const [k, x] of [[0, 0.29], [1, -0.29]]) {
       const SH = k ? 5 : 3, EL = SH + 1;
       // Short sleeve over the shoulder.
-      add(lathe([[0, -0.15], [0.09, -0.14], [0.097, -0.06], [0.094, 0.0], [0.07, 0.06], [0, 0.07]], 16), [x, 1.56, 0], 1, 0, (y) => {
+      add(lathe([[0, -0.15], [0.09, -0.14], [0.097, -0.06], [0.094, 0.0], [0.07, 0.06], [0, 0.07]], 16), [x, 1.56, 0], 1, 5, (y) => {
         const up = 0.4 * cl((y + 0.02) / 0.08);
         return [[SH, 1 - up], [1, up]];
-      });
+      }, 'sleeve');
       // Upper arm: biceps, triceps.
       add(lathe([[0, -0.32], [0.062, -0.3], [0.076, -0.23], [0.085, -0.13], [0.081, -0.04], [0.083, 0.0], [0, 0.04]], 14), [x, 1.56, 0], 1, 3, (y) => {
         const up = 0.4 * cl((y + 0.03) / 0.07), dn = 0.5 * cl((-0.24 - y) / 0.07);
         return [[SH, 1 - up - dn], [1, up], [EL, dn]];
-      });
+      }, 'upper');
       // Forearm down to the wrist.
       add(lathe([[0, -0.3], [0.044, -0.29], [0.05, -0.24], [0.064, -0.13], [0.067, -0.06], [0.06, 0.0], [0, 0.03]], 14), [x, 1.26, 0], 1, 3, (y) => {
         const up = 0.5 * cl((y + 0.06) / 0.08);
         return [[EL, 1 - up], [SH, up]];
-      });
+      }, 'fore');
     }
     // Neck.
     add(lathe([[0, -0.05], [0.074, -0.04], [0.07, 0.06], [0.066, 0.16], [0, 0.17]], 14), [0, 1.04 + 0.66, 0], 1, 4, (y) => {
@@ -20564,7 +20656,7 @@ void main(){
     geo.setIndex(idx);
     for (const [st, ct, mi] of groups) geo.addGroup(st, ct, mi);
     geo.computeBoundingSphere();
-    sh.skinGeo = geo;
+    sh.skinGeos[variant] = geo;
     return geo;
   }
 
@@ -20577,8 +20669,18 @@ void main(){
       const M = (c, r = 0.75, mt = 0) => new THREE.MeshStandardMaterial({ color: c, roughness: r, metalness: mt });
       this.mat = { jersey: M('#888', 0.82), trim: M('#fff', 0.7), pants: M('#ddd', 0.45), sock: M('#444', 0.85), helmet: lite ? M('#333', 0.25, 0.2) : new THREE.MeshPhysicalMaterial({ color: '#333', roughness: 0.3, metalness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 }), skin: M('#c68642', 0.5), glove: M('#222', 0.6), cleat: M('#111', 0.4) };
       if (!lite) {
+        // Cloth, not plastic: a soft sheen at grazing angles on the jersey and the pants.
+        const cloth = (c, r, sheen) => new THREE.MeshPhysicalMaterial({ color: c, roughness: r, metalness: 0, sheen, sheenRoughness: 0.5, sheenColor: new THREE.Color('#ffffff') });
+        this.mat.jersey = cloth('#888', 0.8, 0.55);
+        this.mat.sleeveJ = cloth('#888', 0.8, 0.55);
+        this.mat.pants = cloth('#ddd', 0.5, 0.4);
+        this.mat.pants.normalMap = pantsNormTex();
+        this.mat.pants.normalScale = new THREE.Vector2(0.5, 0.5);
+        this.mat.sleeveJ.normalMap = jerseyNormTex();
+        this.mat.sleeveJ.normalScale = new THREE.Vector2(0.35, 0.35);
+        this.mat.belt = M('#16181c', 0.55);
         this.mat.jersey.normalMap = jerseyNormTex();
-        this.mat.jersey.normalScale = new THREE.Vector2(0.45, 0.45);
+        this.mat.jersey.normalScale = new THREE.Vector2(0.6, 0.6);
         // The face gets its own painted skin; the sheen reads as skin, not plastic.
         this.mat.face = M('#ffffff', 0.55);
         this.mat.skin.normalMap = skinNormTex();
@@ -20614,6 +20716,15 @@ void main(){
       const pelvis = mesh(g.sphere, this.mat.pants);
       pelvis.scale.set(0.2, 0.15, 0.15);
       hips.add(pelvis);
+      if (!lite) {
+        // The belt at the top of the pants, over the tucked-in jersey.
+        const belt = mesh(shared().beltG || (shared().beltG = new THREE.TorusGeometry(0.184, 0.015, 6, 32)), this.mat.belt, false);
+        belt.rotation.x = Math.PI / 2;
+        belt.scale.set(1, 0.74, 1);
+        belt.position.y = 0.118;
+        hips.add(belt);
+        this.belt = belt;
+      }
       // Torso, shoulder pads, numbers, collar and neck.
       const torso = (this.torso = (lite ? new THREE.Group() : new THREE.Bone()));
       torso.position.y = 0.04;
@@ -20796,13 +20907,22 @@ void main(){
         let tape = null;
         if (!lite) {
           // Athletic tape around the wrist.
-          tape = mesh(shared().tapeGeo || (shared().tapeGeo = new THREE.CylinderGeometry(0.052, 0.048, 0.07, 12, 1, true)), m.white, false);
+          tape = mesh(shared().tapeGeo || (shared().tapeGeo = new THREE.CylinderGeometry(0.058, 0.055, 0.07, 12, 1, true)), m.white, false);
           tape.position.y = -0.235;
           tape.visible = false;
           el.add(tape);
           this.tapes = (this.tapes || []).concat(tape);
         }
-        this.arms.push({ sh, el, up, fo, hand, sl, sd });
+        let tv = null;
+        if (!lite) {
+          // TV numbers on the outside of the sleeve.
+          tv = new THREE.Mesh(g.plane, m.white);
+          tv.position.set(sd * 0.102, -0.07, 0);
+          tv.rotation.y = sd * Math.PI / 2;
+          tv.scale.set(0.1, 0.1, 1);
+          sh.add(tv);
+        }
+        this.arms.push({ sh, el, up, fo, hand, sl, sd, tv });
       }
       // Legs: hip → thigh → knee → shin → ankle → cleat.
       this.legs = [];
@@ -20886,7 +21006,7 @@ void main(){
       const bones = [this.hips, this.torso, this.head, this.arms[0].sh, this.arms[0].el, this.arms[1].sh, this.arms[1].el, this.legs[0].hp, this.legs[0].kn, this.legs[0].an, this.legs[1].hp, this.legs[1].kn, this.legs[1].an];
       this.hips.position.y = 1.0;
       this.root.updateMatrixWorld(true);
-      const sk = new THREE.SkinnedMesh(geo, [this.mat.jersey, this.mat.pants, this.mat.sock, this.mat.skin, this.mat.skin]);
+      const sk = new THREE.SkinnedMesh(geo, [this.mat.jersey, this.mat.pants, this.mat.sock, this.mat.skin, this.mat.skin, this.mat.sleeveJ]);
       sk.castShadow = true;
       sk.receiveShadow = true;
       sk.frustumCulled = false;
@@ -20903,6 +21023,12 @@ void main(){
         if (hideGeo.has(c.geometry) || (c.geometry === g.sphere && soft.includes(c.material) && b !== this.torso)) c.visible = false;
       }
     }
+    // Body type: linemen get the heavier build with a belly.
+    setBuild(v) {
+      if (!this.skinned || this._build === v) return;
+      this._build = v;
+      this.skinned.geometry = skinGeo(v);
+    }
     // Colors for this player's kit.
     dress(o) {
       const k = this.mat;
@@ -20913,6 +21039,12 @@ void main(){
       k.jersey.map = o.jerseyMap || null;
       k.jersey.needsUpdate = true;
       k.trim.color.set(o.trim);
+      if (k.sleeveJ) {
+        k.sleeveJ.color.set(o.jerseyMap ? o.jersey : '#ffffff');
+        k.sleeveJ.map = o.jerseyMap || sleeveTex(o.jersey, o.ref || o.cap ? null : o.trim);
+        k.sleeveJ.needsUpdate = true;
+      }
+      if (k.belt) k.belt.color.set(o.ref ? '#111' : o.beltC || '#16181c');
       if (o.pantsStripe && !this.lite) {
         k.pants.map = pantsTex(o.pants, o.pantsStripe, o.pantsEdge || '#ffffff');
         k.pants.color.set('#ffffff');
@@ -20943,8 +21075,17 @@ void main(){
       k.jersey.normalMap = toyOn ? null : this.toyNorm.jersey;
       k.sock.normalMap = toyOn ? null : this.toyNorm.sock;
       k.skin.normalMap = toyOn ? null : this.toyNorm.skin;
-      k.jersey.roughness = toyOn ? 0.3 : 0.82;
-      k.pants.roughness = toyOn ? 0.28 : 0.45;
+      k.jersey.roughness = toyOn ? 0.3 : 0.8;
+      k.pants.roughness = toyOn ? 0.28 : 0.5;
+      if (k.sleeveJ) {
+        k.sleeveJ.roughness = k.jersey.roughness;
+        k.sleeveJ.normalMap = toyOn ? null : this.toyNorm.jersey;
+        k.jersey.sheen = k.sleeveJ.sheen = toyOn ? 0 : 0.55;
+        k.pants.sheen = toyOn ? 0 : 0.4;
+        if (!this.toyNorm.pants) this.toyNorm.pants = k.pants.normalMap;
+        k.pants.normalMap = toyOn ? null : this.toyNorm.pants;
+        k.sleeveJ.needsUpdate = true;
+      }
       k.sock.roughness = toyOn ? 0.32 : 0.85;
       k.skin.roughness = toyOn ? 0.3 : 0.46;
       k.glove.roughness = toyOn ? 0.3 : 0.6;
@@ -20972,7 +21113,15 @@ void main(){
           this.numF.material = numTex(o.num, o.numColor, o.numEdge);
           this.numB.material = this.numF.material;
           this.numF.visible = this.numB.visible = true;
-        } else this.numF.visible = this.numB.visible = false;
+          for (const a of this.arms) {
+            a.tv.material = this.numF.material;
+            a.tv.visible = true;
+          }
+        } else {
+          this.numF.visible = this.numB.visible = false;
+          for (const a of this.arms) a.tv.visible = false;
+        }
+        this.belt.visible = !o.cap;
         if (o.logo) {
           this.logoL.material = this.logoR.material = this.logoB.material = o.logo;
           this.logoL.visible = this.logoR.visible = this.logoB.visible = true;
@@ -22587,6 +22736,7 @@ void main(){
           r.root.position.y = 0;
         }
         const B = this.buildFor(e, a);
+        r.setBuild(!r.toy && e.kind === 'p' && ['OL', 'DL'].includes(a.pos) ? 'big' : 'std');
         if (r.toy) {
           // Chunky toy proportions: a big helmet on a short, stocky body.
           r.body.scale.set(B.g * 1.12, B.h * 0.84, B.g * 1.08);
