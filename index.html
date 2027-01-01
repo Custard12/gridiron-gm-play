@@ -21974,6 +21974,7 @@ void main(){
     track(st, p, now) {
       const dt = st.lt ? clamp((now - st.lt) / 1000, 0.004, 0.1) : 0.016;
       st.lt = now;
+      st.dt = dt;
       const dx = st.px == null ? 0 : p.x - st.px, dy = st.py == null ? 0 : p.y - st.py;
       st.px = p.x;
       st.py = p.y;
@@ -21995,7 +21996,7 @@ void main(){
       const toyLegs = e.kind === 'p' && (!GM.F.on || GM.F.on('toyplayers'));
       const stride = running && !toyLegs ? clamp(v / 8, 0.4, 1) : 0;
       const strideLen = clamp(1.4 + v * 0.3, 1.6, 4.4);
-      st.ph = (st.ph || 0) + (moved * Math.PI * 2) / strideLen;
+      st.ph = (st.ph || 0) + (moved * Math.PI * 2) / clamp(1.0 + 0.36 * v, 1.5, 4.5);
       const ph = st.ph;
       // Heading: where he's moving, but blockers in their sets and backpedaling defenders keep facing the play.
       const into = s && s.r ? (a.side === s.r.side ? 1 : -1) * (s.dir || 1) : 1;
@@ -22012,7 +22013,8 @@ void main(){
           st.hy = e.p.y < C ? 1 : -1;
         }
       }
-      if (moved > 0.004 && !back) {
+      const juking = !!(a.jukes && a.jukes.some((j) => t > j.at - 0.035 && t < j.at + 0.07));
+      if (moved > 0.004 && !back && !juking) {
         st.hx += (dx / moved - st.hx) * 0.2;
         st.hy += (dy / moved - st.hy) * 0.2;
       } else if (back) {
@@ -22060,6 +22062,9 @@ void main(){
       while (dyaw < -Math.PI) dyaw += Math.PI * 2;
       st.yaw0 = yaw;
       st.turn = (st.turn || 0) + (dyaw * 60 - (st.turn || 0)) * 0.15;
+      // Sideways speed in his own frame (+ = to his left): jukes and cuts lean into it.
+      const latV = moved > 0.002 ? clamp((dx * st.hy - dy * st.hx) / (st.dt || 0.016), -12, 12) : 0;
+      st.lat = (st.lat || 0) + (latV - (st.lat || 0)) * 0.25;
       // Stance, crouch, lean.
       const pre = !ref && !bench && ((s.presnap && t >= 0.97) || (s.r && t < 0.03)) && !running;
       let crouch = pre ? (big ? 1 : ['QB', 'K', 'P'].includes(a.pos) ? 0.2 : 0.55) : 0;
@@ -22086,6 +22091,12 @@ void main(){
         fall = smooth((t - tk.at - (a === tk.tackler ? 0.015 : 0)) / 0.09) * 1.42;
         fallYaw = Math.atan2(tk.dx, tk.dy);
       }
+      if (fall === 0 && a.downAt != null && t > a.downAt && !ref && !bench) {
+        // Beaten in the open field: dove at a hurdler's legs, or stiff-armed onto his back.
+        const up = smooth((t - a.downAt - 0.42) / 0.14);
+        fall = smooth((t - a.downAt) / 0.07) * (1 - up) * 1.42;
+        fallYaw = a.downSide === 1 ? yaw : yaw + Math.PI;
+      }
       if (tk && fall === 0 && !ref && !bench) {
         if (a === tk.tackler && t > tk.at - 0.07 && t <= tk.at + 0.02) lean = 0.7;
         if (a === tk.carrier && t > tk.at - 0.05 && t <= tk.at) lean = 0.5;
@@ -22094,22 +22105,43 @@ void main(){
       // Legs.
       const thigh = [0, 0], knee = [0, 0], toe = [0, 0];
       let hipH = null, spread = 0;
+      // Running gait. The planted foot stays put: each leg is solved for where its foot is on the
+      // turf (two-bone IK). A foot is down for about a yard of travel at any speed, so at a walk it's
+      // down most of the stride and at a sprint barely a third, with a moment in the air between steps.
+      // The hips ride on the planted leg.
+      const Lg = L1 + L2;
+      const Dst = clamp(0.62 + 0.02 * v, 0.64, 0.82);
+      const strideL = clamp(1.0 + 0.36 * v, 1.5, 4.5);
+      const duty = clamp(Dst / strideL, 0.22, 0.62);
+      const hc = Math.sqrt((Lg * 0.98) ** 2 - (Dst / 2) ** 2);
+      // Mid-stance the knee flexes about 45 degrees and the hips glide rather than bob.
+      const hmid = Math.min(hc + 0.03, 2 * L1 * Math.cos(0.12 + 0.3 * stride));
+      const ik = (xf, h) => {
+        const d = clamp(Math.hypot(xf, h), 0.2, Lg * 0.999);
+        const kb = Math.PI - Math.acos(clamp((L1 * L1 + L2 * L2 - d * d) / (2 * L1 * L2), -1, 1));
+        const th = Math.atan2(xf, h) + Math.acos(clamp((L1 * L1 + d * d - L2 * L2) / (2 * L1 * d), -1, 1));
+        return [th, kb];
+      };
+      const S0 = ik(Dst / 2, hc), S1 = ik(-Dst / 2, hc);
+      let hipRun = null;
       for (let i = 0; i < 2; i++) {
         const p2 = ph + (i ? Math.PI : 0);
         if (running) {
-          // Stance: the planted leg sweeps back under the body, knee soft; push off the toe.
-          // Swing: the heel kicks up high, the knee drives forward, the leg reaches for the next step.
-          const amp = clamp(strideLen * 0.19, 0.32, 0.85);
           const p3 = ((p2 % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
-          if (p3 < Math.PI) {
-            const k = p3 / Math.PI;
-            thigh[i] = amp * (1 - 2 * k) + lean * 0.35;
-            knee[i] = 0.22 + 0.3 * Math.sin(k * Math.PI);
-            toe[i] = k > 0.75 ? (k - 0.75) * 2.2 : 0;
+          const c = p3 / (Math.PI * 2);
+          if (c < duty) {
+            // Stance: foot fixed on the turf as the body passes over it, knee giving at mid-stance,
+            // then the toe pushes off.
+            const k = c / duty;
+            const h = hc + (hmid - hc) * Math.sin(k * Math.PI);
+            [thigh[i], knee[i]] = ik((0.5 - k) * Dst, h);
+            toe[i] = k > 0.7 ? (k - 0.7) * 2.4 : 0;
+            hipRun = hipRun == null ? h : Math.max(hipRun, h);
           } else {
-            const k = (p3 - Math.PI) / Math.PI;
-            thigh[i] = amp * (-1 + 2 * smooth(Math.min(1, k * 1.15))) + lean * 0.35 + Math.sin(k * Math.PI) * 0.25 * stride;
-            knee[i] = 0.18 + (1.1 + 1.05 * stride) * Math.sin(Math.min(1, k * 1.2) * Math.PI);
+            // Swing: heel kicks up, the knee drives through, the shin reaches for the next step.
+            const k = (c - duty) / (1 - duty);
+            thigh[i] = lerp(S1[0], S0[0], smooth(Math.min(1, k * 1.15))) + Math.sin(k * Math.PI) * 0.3 * stride;
+            knee[i] = lerp(S1[1], S0[1], k) + (0.9 + 1.2 * stride) * Math.sin(Math.min(1, k * 1.2) * Math.PI);
             toe[i] = 0.35 * (1 - k);
           }
         } else {
@@ -22121,6 +22153,22 @@ void main(){
             knee[1] = 1.9;
           }
         }
+      }
+      if (running && hipRun == null) {
+        // Both feet off the ground: a short hop between steps.
+        const c0 = ((((ph % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2)) % 0.5;
+        const q = clamp((c0 - duty) / Math.max(0.01, 0.5 - duty), 0, 1);
+        hipRun = hc + 4 * q * (1 - q) * (hmid - hc + 0.01 * stride);
+      }
+      if (running && hipRun != null) hipH = hipRun + FOOT;
+      // Hurdling a diving defender: knees tucked up to the chest.
+      if (a.hurdles && !ref && !bench) for (const h of a.hurdles) if (t > h && t < h + 0.08) {
+        const hk = Math.sin(((t - h) / 0.08) * Math.PI);
+        thigh[0] = lerp(thigh[0], 1.45, hk);
+        thigh[1] = lerp(thigh[1], 0.9, hk);
+        knee[0] = lerp(knee[0], 1.9, hk);
+        knee[1] = lerp(knee[1], 1.2, hk);
+        hipH = null;
       }
       if (kneel) {
         // One knee down (holders, sideline photographers), or seated on the bench.
@@ -22157,9 +22205,14 @@ void main(){
       const pre0 = this.f.start != null && performance.now() < this.f.start && sc.huddle;
       const nowp = performance.now();
       if (running) {
-        const sw0 = Math.sin(ph) * (0.75 + 0.45 * stride);
-        arm[0] = [-sw0 + 0.3, 1.5 - Math.max(0, -sw0) * 0.35, 0.1 - Math.max(0, -sw0) * 0.12];
-        arm[1] = [sw0 + 0.3, 1.5 - Math.max(0, sw0) * 0.35, 0.1 - Math.max(0, sw0) * 0.12];
+        // Each arm swings with the opposite leg: hand up by the chest as that knee drives, back
+        // past the hip as it pushes off, elbow held near a right angle.
+        const mid = (S0[0] + S1[0]) / 2, half = Math.max(0.1, (S0[0] - S1[0]) / 2);
+        const A = 0.5 + 0.45 * stride;
+        for (let i = 0; i < 2; i++) {
+          const n = clamp((thigh[1 - i] - mid) / half, -1.2, 1.2);
+          arm[i] = [0.1 + n * A, 1.3 + 0.3 * Math.max(0, n) - 0.25 * Math.max(0, -n), 0.1 + 0.05 * Math.max(0, n)];
+        }
       } else if (crouch >= 0.9) {
         arm[1] = [lean + 0.35, 0.05, 0.05];
         arm[0] = [0.4, 1.2, 0.15];
@@ -22206,6 +22259,25 @@ void main(){
         both([1.35 + j, 0.5, 0.18]);
       }
       if (carrying && !celebrate) arm[1] = [0.55, 2.05, -0.15];
+      // Stiff-arm: the free arm locks out into the defender.
+      if (carrying && a.stiffs && a.stiffs.some((x) => t > x - 0.045 && t < x + 0.03)) arm[0] = [1.5, 0.04, 0.18];
+      // Hurdle: arms out front for balance.
+      if (a.hurdles && a.hurdles.some((h) => t > h && t < h + 0.08)) arm[0] = [1.9, 0.5, 0.35];
+      // Going down: hands reach for the turf, knees give, chin comes up. The ball stays tucked,
+      // and the tackler keeps his arms wrapped.
+      let chin = 0;
+      if (fall > 0.05 && !kneel) {
+        const fk = clamp(fall / 1.4, 0, 1);
+        const wrap = tk && tk.tackler === a;
+        for (let i = 0; i < 2; i++) {
+          if (wrap || (i === 1 && carrying)) continue;
+          const br = [1.75, 0.45, 0.42];
+          arm[i] = arm[i].map((x, j) => lerp(x, br[j], fk * 0.85));
+          thigh[i] = lerp(thigh[i], 0.3 + i * 0.3, fk * 0.8);
+          knee[i] = lerp(knee[i], 0.45 + i * 0.55, fk * 0.8);
+        }
+        chin = -0.45 * fk;
+      }
       // After the whistle: hands on hips, hands on knees, a clap, a point, the playmaker celebrating.
       const over = this.f.t >= 0.985 && this.f.start != null && !ref && !bench && !e.coach && fall < 0.3 && !(s && (s.custom || s.pregame));
       let after = null;
@@ -22302,7 +22374,51 @@ void main(){
           arm: crouched ? [[0.9, 0.3, 0.15], [0.9, 0.3, 0.15]] : [[0.7, 0.9, 0.15], [-0.4, 0.3, 0.15]],
         };
       }
-      return { bank, nod: anthem ? -0.12 : after === 'hips' ? -0.08 : 0, thigh, knee, toe, hipH, spread, lean, arm, look, yaw, fall, fallYaw, lift: (a.lift ? a.lift(t) : 0) + bounce, twist: running ? Math.sin(ph) * 0.14 * stride : 0 };
+      // A spin move: all the way around in a blink.
+      let yawOut = yaw;
+      if (a.spins && !ref && !bench) for (const sp of a.spins) if (t > sp && t < sp + 0.08) yawOut += smooth((t - sp) / 0.08) * Math.PI * 2 * ((a.i || 0) % 2 ? 1 : -1);
+      // Jukes and hard cuts: lean into the sideways push, plant foot out wide.
+      const lat = st.lat || 0;
+      let roll = fall > 0.05 ? 0 : clamp(-lat * (juking ? 0.075 : 0.035), -0.42, 0.42);
+      if (juking) spread = Math.max(spread, Math.min(0.28, Math.abs(lat) * 0.04));
+      let nod = anthem ? -0.12 : after === 'hips' ? -0.08 : 0;
+      // Eyes stay level on the run: the head tips back against the forward lean.
+      if (running && fall === 0) nod -= lean * 0.5;
+      nod += chin;
+      // Standing around: breathing, shifting weight, glancing about.
+      if (e.kind === 'p' && !running && !pre && !over && fall === 0 && !kneel && !throwing && !catching && !celebrate) {
+        const ii = (a.i || 0) * 1.7 + (a.side === 'home' ? 0.6 : 0);
+        lean += Math.sin(now / 640 + ii) * 0.018;
+        const w = Math.sin(now / 1500 + ii) * 0.045;
+        thigh[0] += w;
+        thigh[1] -= w;
+        roll += w * 0.5;
+        look += Math.sin(now / 2300 + ii * 2.3) * 0.18;
+      }
+      const P = { bank, nod, thigh, knee, toe, hipH, spread, lean, arm, look, roll, yaw: yawOut, fall, fallYaw, lift: (a.lift ? a.lift(t) : 0) + (hipH != null && running ? 0 : bounce), twist: running ? Math.sin(ph) * 0.14 * stride : 0 };
+      return this.ease(st, P, running, kickK > 0 && kickK < 1, throwing, now);
+    }
+    // Blend toward the new pose instead of snapping: a runner pulling up, a lineman coming out of
+    // his stance, arms going from the swing to a catch all move through the in-between.
+    ease(st, P, running, kick, throwing, now) {
+      const dt = st.dt || 0.016;
+      if (st.wasRun !== running) {
+        st.trT = now;
+        st.wasRun = running;
+      }
+      const inTr = st.trT != null && now - st.trT < 260;
+      const tauL = kick ? 0.012 : inTr ? 0.1 : running ? 0.01 : 0.07;
+      const tauA = throwing ? 0.025 : inTr ? 0.09 : 0.05;
+      const kL = 1 - Math.exp(-dt / tauL), kA = 1 - Math.exp(-dt / tauA);
+      const Q = st.P0;
+      if (Q) {
+        for (const key of ['thigh', 'knee', 'toe']) for (let i = 0; i < 2; i++) P[key][i] = Q[key][i] + (P[key][i] - Q[key][i]) * kL;
+        for (let i = 0; i < 2; i++) for (let j = 0; j < 3; j++) P.arm[i][j] = Q.arm[i][j] + (P.arm[i][j] - Q.arm[i][j]) * kA;
+        for (const key of ['lean', 'nod', 'look', 'roll', 'spread', 'bank']) P[key] = Q[key] + ((P[key] || 0) - Q[key]) * kA;
+        if (P.hipH != null && Q.hipH != null) P.hipH = Q.hipH + (P.hipH - Q.hipH) * kL;
+      }
+      st.P0 = { thigh: P.thigh.slice(), knee: P.knee.slice(), toe: P.toe.slice(), arm: [P.arm[0].slice(), P.arm[1].slice()], lean: P.lean, nod: P.nod, look: P.look, roll: P.roll || 0, spread: P.spread || 0, bank: P.bank || 0, hipH: P.hipH };
+      return P;
     }
     // The kit for a figure.
     kitFor(e, a, t) {
