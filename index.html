@@ -7286,6 +7286,11 @@ window.GM = window.GM || {};
       ['Delay of game', 0.06, 'off', 5, true, null, true],
       ['Too many men on the field', 0.03, 'def', 5, true, null, true],
       ['Too many men in the huddle', 0.015, 'off', 5, true, null, true],
+      ['Illegal substitution', 0.015, 'off', 5, true, null, true],
+      ['Disconcerting signals', 0.012, 'def', 5, true, ['LB', 'DL']],
+      ['Illegal snap', 0.01, 'off', 5, true, ['OL']],
+      ['Unsportsmanlike conduct', 0.012, 'def', 15, true, ['DL', 'LB', 'CB', 'S']],
+      ['Unsportsmanlike conduct', 0.008, 'off', 15, true, ['WR', 'OL', 'TE']],
     ];
   };
   const passPlay = (r) => r.kind === 'pass';
@@ -7309,6 +7314,18 @@ window.GM = window.GM || {};
     { name: 'Horse collar tackle', w: 0.025, who: 'def', yds: 15, mode: 'add', pos: ['LB', 'S'], when: (r) => r.kind === 'run' || r.kind === 'scramble' },
     { name: 'Lowering the head to initiate contact', w: 0.01, who: 'def', yds: 15, mode: 'add', pos: ['S', 'LB'], when: done },
     { name: 'Taunting', w: 0.015, who: 'def', yds: 15, mode: 'add', pos: ['DL', 'LB', 'CB'], when: (r) => r.kind === 'sack' },
+    { name: 'Clipping', w: 0.012, who: 'off', yds: 15, mode: 'spot', pos: ['OL', 'TE', 'WR'], when: done },
+    { name: 'Illegal crackback block', w: 0.008, who: 'off', yds: 15, mode: 'spot', pos: ['WR', 'TE'], when: (r) => r.kind === 'run' },
+    { name: 'Illegal forward pass', w: 0.008, who: 'off', yds: 5, mode: 'spot', lossDown: true, pos: ['QB'], when: (r) => r.kind === 'pass' && r.complete },
+    { name: 'Ineligible receiver downfield', w: 0.012, who: 'off', yds: 5, mode: 'spot', pos: ['OL'], when: (r) => r.kind === 'pass' && r.complete },
+    { name: 'Offensive facemask', w: 0.01, who: 'off', yds: 15, mode: 'spot', pos: ['RB', 'WR', 'TE'], when: done },
+    { name: 'Defensive tripping', w: 0.008, who: 'def', yds: 10, mode: 'spot', auto: true, pos: ['DL', 'LB'] },
+    { name: 'Illegal hands to the face', w: 0.025, who: 'def', yds: 5, mode: 'spot', auto: true, pos: ['DL', 'LB'] },
+    { name: 'Hitting a defenseless receiver', w: 0.018, who: 'def', yds: 15, mode: 'add', pos: ['S', 'LB', 'CB'], when: (r) => r.kind === 'pass' && r.complete },
+    { name: 'Late hit out of bounds', w: 0.015, who: 'def', yds: 15, mode: 'add', pos: ['CB', 'S', 'LB'], when: done },
+    { name: 'Unsportsmanlike conduct', w: 0.012, who: 'def', yds: 15, mode: 'add', pos: ['DL', 'LB', 'CB', 'S'], when: done },
+    { name: 'Roughing the passer (hit to the head)', w: 0.012, who: 'def', yds: 15, mode: 'add', pos: ['DL', 'LB'], when: (r) => r.kind === 'pass' },
+    { name: 'Horse collar tackle on the quarterback', w: 0.004, who: 'def', yds: 15, mode: 'add', pos: ['DL', 'LB'], when: (r) => r.kind === 'sack' },
   ];
 
   /* ---------- God Mode ---------- */
@@ -13110,6 +13127,76 @@ window.GM = window.GM || {};
     if (calls.retroPat === 'xp') return forced([!!calls.made], () => pat0.call(this, { ...calls, pat: 'xp' }));
     if (calls.retroPat === 'two') return forced([!!calls.made, !!calls.passing], () => pat0.call(this, { ...calls, pat: 'two' }));
     return pat0.call(this, calls);
+  };
+})(window.GM);
+
+</script>
+<script>
+/* Gridiron GM — special-teams flags. Kickoffs and punts draw their own fouls
+ * (holding and blocks in the back on the return, face masks and kick catch
+ * interference by the coverage team), enforced from where the return ends and
+ * shown on the field like any other flag. Part of the Full rulebook.
+ */
+(function (GM) {
+  const U = GM.U, P = GM.P, F = GM.F;
+  if (!GM.Engine || !GM.Engine.Game) return;
+  const G = GM.Engine.Game.prototype;
+  const other = (s) => (s === 'home' ? 'away' : 'home');
+
+  // who: 'rec' = the return team, 'kick' = the kicking (coverage) team.
+  F.ST_FOULS = [
+    { name: 'Holding', w: 0.38, who: 'rec', yds: 10, pos: ['LB', 'TE', 'RB', 'CB', 'S'] },
+    { name: 'Illegal block in the back', w: 0.34, who: 'rec', yds: 10, pos: ['LB', 'CB', 'S', 'WR', 'TE'] },
+    { name: 'Clipping', w: 0.04, who: 'rec', yds: 15, pos: ['LB', 'TE', 'S'] },
+    { name: 'Illegal double-team block', w: 0.03, who: 'rec', yds: 15, kick: 'kickoff', pos: ['LB', 'TE'] },
+    { name: 'Face mask', w: 0.08, who: 'kick', yds: 15, pos: ['LB', 'S', 'CB'] },
+    { name: 'Unnecessary roughness', w: 0.05, who: 'kick', yds: 15, pos: ['LB', 'S', 'CB'] },
+    { name: 'Kick catch interference', w: 0.06, who: 'kick', yds: 15, kick: 'punt', fair: true, pos: ['CB', 'S', 'WR'] },
+    { name: 'Illegal formation', w: 0.03, who: 'kick', yds: 5, kick: 'kickoff', pos: ['LB', 'S'] },
+  ];
+
+  const record0 = G.record;
+  G.record = function (r) {
+    try {
+      if (this.penOn && !r.note && !r.flag && !r.td && !r.turnover && !r.touchback && !r.onside && !r.blocked && this.phase === 'play') {
+        const ko = r.kind === 'kickoff' && r.returner != null;
+        const pt = r.kind === 'punt' && (r.returner != null || r.fairCatch) && !(r.fairCatch && !r.returner);
+        if ((ko || pt) && U.chance(ko ? 0.085 : 0.07)) this.stFoul(r, ko ? 'kickoff' : 'punt');
+      }
+    } catch (e) {
+      /* a flag is never worth breaking the game */
+    }
+    return record0.call(this, r);
+  };
+
+  G.stFoul = function (r, kick) {
+    const rec = this.offense, kt = other(rec);
+    const list = F.ST_FOULS.filter((f) => (!f.kick || f.kick === kick) && (f.fair ? !!r.fairCatch : !r.fairCatch || f.who === 'kick'));
+    if (!list.length) return;
+    const foul = U.weighted(list, (f) => f.w);
+    const side = foul.who === 'rec' ? rec : kt;
+    const lu = this.lu[side];
+    const culprit = U.pick(foul.pos.flatMap((pos) => lu[pos] || []).filter(Boolean)) || null;
+    const tag = culprit ? `#${culprit.number} ${P.short(culprit)} (${this.team[side].abbr})` : this.team[side].abbr;
+    let yds = foul.yds;
+    if (foul.who === 'rec') {
+      yds = Math.min(yds, Math.floor(this.ball / 2));
+      this.ball -= yds;
+      r.text += ` FLAG: ${foul.name}, ${tag}. ${yds} yards, enforced at the end of the return.`;
+    } else {
+      if (this.ball + yds >= 100) yds = Math.max(1, Math.floor((100 - this.ball) / 2));
+      this.ball += yds;
+      r.text += ` FLAG: ${foul.name}, ${tag}. ${yds} yards added.`;
+    }
+    this.down = 1;
+    this.toGo = Math.min(10, 100 - this.ball);
+    this.ts[side].pen++;
+    this.ts[side].penyds += yds;
+    r.flag = foul.name;
+    r.stFlag = true;
+    if (culprit) r.foulPid = culprit.pid;
+    r.penAccepted = true;
+    r.endAbs = this.abs(rec, this.ball);
   };
 })(window.GM);
 
