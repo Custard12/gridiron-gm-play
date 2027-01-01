@@ -14669,21 +14669,70 @@ window.GM = window.GM || {};
         }
       }
       scene.sackerA = sacker;
+      const paired = new Map();
+      const endOf = (o) => o.blockEnd || rel;
+      // Who's across from whom: each rusher takes the nearest blocker.
+      const nearestOL = (y) => OL.filter((o) => o.fn).sort((m, n) => Math.abs(m.fn(0).y - y) - Math.abs(n.fn(0).y - y))[0];
+      if (sacker && sacker.fn) {
+        // The sack: he beats his man with a move, and the blocker is left lunging at air.
+        const ol = nearestOL(sacker.fn(0).y);
+        const at = U.rf(0.07, 0.12);
+        sacker.rushMove = { kind: U.pick(['swim', 'rip', 'rip', 'club']), at };
+        if (U.chance(0.25)) sacker.spins = (sacker.spins || []).concat(at + 0.02);
+        if (ol && !ol.beaten) {
+          ol.beaten = { at: at + 0.03, by: sacker };
+          if (U.chance(0.3)) {
+            ol.downAt = at + 0.07;
+            ol.downSide = 1;
+          }
+        }
+      }
       DL.forEach((d, i) => {
         if (d === sacker || !d.fn) return;
         const f = d.fn;
         const f0 = f(0);
-        const ol = OL.filter((o) => o.fn).sort((m, n) => Math.abs(m.fn(0).y - f0.y) - Math.abs(n.fn(0).y - f0.y))[0];
+        const ol = nearestOL(f0.y);
         if (!ol) return;
         d.pose = 'block';
         d.blockEnd = rel;
+        d.engage = ol;
+        if (!ol.engage) ol.engage = d;
+        const seed = U.rf(0, 20);
+        // The rep: slow surges back and forth, a winner slowly showing, and the rusher working
+        // side to side while the blocker mirrors him a beat late.
+        const trend = !lineMove ? 0 : passing ? -dir * U.rf(0.15, 0.8) : U.chance(0.7) ? dir * U.rf(0.3, 1.3) : -dir * U.rf(0.2, 0.9);
+        const surge = (t) => Math.sin(t * 11 + seed) * 0.13 + Math.sin(t * 27 + seed * 1.7) * 0.05;
+        const lat = (t) => (Math.sin(t * 7 + seed * 3) * 0.3 + Math.sin(t * 17 + seed) * 0.08) * (passing ? 1 : 0.5);
+        const side = f0.y > ol.fn(0).y ? 1 : -1;
+        if (passing && lineMove) d.rushMove = { kind: U.pick(['swim', 'rip', 'club', 'push']), at: U.rf(0.1, Math.max(0.12, rel - 0.08)) };
+        // Pancaked: driven off the ball and onto his back.
+        if (!passing && lineMove && trend * dir > 0.8 && U.chance(0.35)) {
+          d.downAt = U.rf(0.2, 0.32);
+          d.downSide = -1;
+        }
+        if (!paired.has(ol) && lineMove) {
+          paired.set(ol, d);
+          const g = ol.fn, end = endOf(ol);
+          ol.fn = (t) => {
+            const p = g(t);
+            if (t <= 0.03) return p;
+            const w = U.smooth(Math.min(1, (t - 0.03) / 0.06)) * (1 - U.smooth((t - end) / 0.08));
+            const sx = trend * U.smooth(Math.min(1, t / Math.max(0.2, end))) + surge(t) * (passing ? 0.8 : 1);
+            return { x: p.x + sx * w, y: p.y + lat(t - 0.035) * 0.55 * w };
+          };
+        }
         const eng = (t) => {
           const o = ol.fn(t);
-          const push = lineMove ? (passing ? -dir * 0.35 * U.smooth(t / rel) : 0) : passing ? 0 : -dir * 0.6 * U.smooth(t / rel);
-          return { x: o.x + dir * 0.8 + push + Math.sin(t * 38 + i) * 0.07, y: o.y + (f0.y > o.y ? 0.35 : -0.35) };
+          return { x: o.x + dir * 0.98 + surge(t + 0.02) * 0.06, y: o.y + side * 0.28 + lat(t) * (paired.get(ol) === d ? 0.5 : 0.2) };
         };
         d.fn = (t) => {
           if (t <= 0) return f(0);
+          if (d.downAt != null && t > d.downAt) {
+            // Stays where he went down, then gets back up and into the pursuit.
+            const q = eng(d.downAt), k = U.smooth((t - d.downAt - 0.45) / 0.15);
+            const b = f(t);
+            return { x: lerp(q.x + dir * 0.5, b.x, k), y: lerp(q.y, b.y, k) };
+          }
           if (t < 0.05) return { x: lerp(f0.x, eng(0.05).x, t / 0.05), y: lerp(f0.y, eng(0.05).y, t / 0.05) };
           if (t < rel) return eng(t);
           const k = U.smooth(Math.min(1, (t - rel) / 0.12));
@@ -14691,6 +14740,22 @@ window.GM = window.GM || {};
           return { x: lerp(a.x, b.x, k), y: lerp(a.y, b.y, k) };
         };
       });
+      // Spare blockers help out: a double team on the nearest rusher.
+      if (lineMove) for (const o of OL) {
+        if (paired.has(o) || o.beaten || !o.fn || o.role === 'TE' || o.role === 'TE2') continue;
+        const y0 = o.fn(0).y;
+        const d = DL.filter((q) => q.engage && q.fn && q !== sacker && Math.abs(q.fn(0).y - y0) < 3).sort((m, n) => Math.abs(m.fn(0).y - y0) - Math.abs(n.fn(0).y - y0))[0];
+        if (!d) continue;
+        const g = o.fn, end = endOf(o), sgn = y0 > d.fn(0).y ? 1 : -1;
+        o.engage = d;
+        o.fn = (t) => {
+          const p = g(t);
+          if (t <= 0.04) return p;
+          const w = U.smooth(Math.min(1, (t - 0.04) / 0.08)) * (1 - U.smooth((t - Math.min(end, d.blockEnd || end)) / 0.08));
+          const q = d.fn(t);
+          return { x: lerp(p.x, q.x - dir * 0.75, w), y: lerp(p.y, q.y + sgn * 0.55, w) };
+        };
+      }
     }
     // Batch fourteen touches on a built play: the Hail Mary crowd, disguised coverages, return walls.
     extras14(r, scene) {
@@ -22140,7 +22205,10 @@ void main(){
       const ref = e.kind === 'ref', bench = e.kind === 'bench';
       const big = ['OL', 'DL'].includes(a.pos);
       const v = st.v || 0;
-      const running = !bench && v > 1.2;
+      // Locked up in a block: short choppy steps, not a running stride.
+      const inBlock = e.kind === 'p' && a.pose === 'block' && t > 0.02 && t < (a.blockEnd || 0.7);
+      const shuffle = inBlock && v < 4.5;
+      const running = !bench && v > 1.2 && !shuffle;
       // Toy figures don't run: they buzz along on their bases, legs nearly still.
       const toyLegs = e.kind === 'p' && (!GM.F.on || GM.F.on('toyplayers'));
       const stride = running && !toyLegs ? clamp(v / 8, 0.4, 1) : 0;
@@ -22204,6 +22272,20 @@ void main(){
         st.hx += (qx / ql - st.hx) * 0.35;
         st.hy += (qz / ql - st.hy) * 0.35;
       }
+      // Square up to the man across from him.
+      const opp = inBlock && a.engage && a.engage.fn ? a.engage.fn(t) : null;
+      const oppD = opp ? Math.hypot(opp.x - e.p.x, opp.y - e.p.y) : 9;
+      if (opp && oppD > 0.05 && oppD < 2.5) {
+        st.hx += ((opp.x - e.p.x) / oppD - st.hx) * 0.25;
+        st.hy += ((opp.y - e.p.y) / oppD - st.hy) * 0.25;
+      }
+      const beat = a.beaten && t > a.beaten.at && t < a.beaten.at + 0.16 ? a.beaten : null;
+      if (beat && beat.by && beat.by.fn) {
+        // Beaten: he turns and lunges after the rusher going by.
+        const q = beat.by.fn(t), bl = Math.hypot(q.x - e.p.x, q.y - e.p.y) || 1;
+        st.hx += ((q.x - e.p.x) / bl - st.hx) * 0.2;
+        st.hy += ((q.y - e.p.y) / bl - st.hy) * 0.2;
+      }
       const yaw = Math.atan2(st.hx, st.hy);
       // Bank into cuts: how fast the heading is turning.
       let dyaw = st.yaw0 == null ? 0 : yaw - st.yaw0;
@@ -22225,7 +22307,12 @@ void main(){
       let lean = celebrate ? -0.05 : running ? 0.16 + 0.14 * stride : crouch * (big ? 0.95 : 0.45);
       if (a.pose === 'bow' && t > (a.poseAt || 0)) lean = 0.75;
       const blocking = a.pose === 'block' && t > 0.02 && t < (a.blockEnd || 0.7);
-      if (blocking && !running) lean = 0.4;
+      if (blocking && !running) {
+        const dl = a.side !== (s.r && s.r.side), pass = s.r && ['pass', 'sack', 'scramble'].includes(s.r.kind);
+        // Pass sets sit back more upright; run blocks and rushers fire out low.
+        lean = dl ? 0.6 : pass ? 0.3 : 0.55;
+        lean += Math.sin(now / 150 + (a.i || 0) * 1.9) * 0.05;
+      }
       if (running) lean += clamp((st.acc || 0) * 0.02, -0.3, 0.22);
       // Falls: tackles, piles, dives, lying on the turf, getting up.
       let fall = 0, fallYaw = yaw;
@@ -22283,14 +22370,16 @@ void main(){
             // then the toe pushes off.
             const k = c / duty;
             const h = hc + (hmid - hc) * Math.sin(k * Math.PI);
-            [thigh[i], knee[i]] = ik((0.5 - k) * Dst, h);
+            // Backpedaling or a pass set: the foot goes from behind to in front of the hips.
+            [thigh[i], knee[i]] = ik((back ? k - 0.5 : 0.5 - k) * Dst, h);
             toe[i] = k > 0.7 ? (k - 0.7) * 2.4 : 0;
             hipRun = hipRun == null ? h : Math.max(hipRun, h);
           } else {
             // Swing: heel kicks up, the knee drives through, the shin reaches for the next step.
             const k = (c - duty) / (1 - duty);
-            thigh[i] = lerp(S1[0], S0[0], smooth(Math.min(1, k * 1.15))) + Math.sin(k * Math.PI) * 0.3 * stride;
-            knee[i] = lerp(S1[1], S0[1], k) + (0.9 + 1.2 * stride) * Math.sin(Math.min(1, k * 1.2) * Math.PI);
+            const A0 = back ? S0 : S1, A1 = back ? S1 : S0;
+            thigh[i] = lerp(A0[0], A1[0], smooth(Math.min(1, k * 1.15))) + Math.sin(k * Math.PI) * (back ? 0.15 : 0.3) * stride;
+            knee[i] = lerp(A0[1], A1[1], k) + (back ? 0.7 : 0.9 + 1.2 * stride) * Math.sin(Math.min(1, k * 1.2) * Math.PI);
             toe[i] = 0.35 * (1 - k);
           }
         } else {
@@ -22310,6 +22399,20 @@ void main(){
         hipRun = hc + 4 * q * (1 - q) * (hmid - hc + 0.01 * stride);
       }
       if (running && hipRun != null) hipH = hipRun + FOOT;
+      const seedL = (a.i || 0) * 2.3 + (a.side === 'home' ? 1.1 : 0);
+      if (shuffle && !kneel) {
+        // Hips sunk, wide base, feet chopping under him to keep his leverage.
+        const dl = a.side !== (s.r && s.r.side);
+        const rate = 85 + (seedL % 1) * 20 + v * 8;
+        for (let i = 0; i < 2; i++) {
+          const c = Math.max(0, Math.sin(now / rate + seedL + i * Math.PI));
+          thigh[i] = (dl ? 0.62 : 0.5) + 0.22 * c + (i ? 0.08 : -0.08);
+          knee[i] = (dl ? 1.05 : 0.95) + 0.45 * c;
+          toe[i] = 0;
+        }
+        spread = Math.max(spread, 0.14);
+        hipH = null;
+      }
       // Hurdling a diving defender: knees tucked up to the chest.
       if (a.hurdles && !ref && !bench) for (const h of a.hurdles) if (t > h && t < h + 0.08) {
         const hk = Math.sin(((t - h) / 0.08) * Math.PI);
@@ -22403,9 +22506,27 @@ void main(){
         both([1.5, lerp(0.25, 1.55, k), lerp(0.55, 0.1, k)]);
       } else if (tk && tk.carrier === a && t > tk.at - 0.1 && t < tk.at) {
         arm[0] = [1.5, 0.05, 0.1];
+      } else if (beat) {
+        // Lunging at air as the rusher slips by.
+        both([1.75, 0.08, 0.32]);
+        lean = 0.85;
       } else if (blocking) {
-        const j = Math.sin(nowp / 90 + (a.i || 0)) * 0.08;
-        both([1.35 + j, 0.5, 0.18]);
+        // Hands inside on the other man's chest: arms lock out when there's space, bend as he closes.
+        const j = Math.sin(nowp / 110 + (a.i || 0)) * 0.07;
+        const el = clamp((1.18 - oppD) * 2.4, 0.15, 1.35);
+        both([1.4 + j, el, 0.1]);
+        arm[1][0] -= j * 1.6;
+        const mv = a.rushMove && t > a.rushMove.at && t < a.rushMove.at + 0.08 ? a.rushMove : null;
+        if (mv) {
+          // Pass-rush moves: swim over the top, rip up underneath, club the blocker's arm away.
+          const k = (t - mv.at) / 0.08, sn = Math.sin(k * Math.PI);
+          if (mv.kind === 'swim') arm[0] = [lerp(1.4, 3.05, sn), lerp(el, 0.7, sn), lerp(0.1, 0.45, sn)];
+          else if (mv.kind === 'rip') {
+            arm[1] = [lerp(0.5, 2.3, smooth(k)), lerp(1.9, 0.7, smooth(k)), -0.15];
+            lean += 0.15 * sn;
+          } else if (mv.kind === 'club') arm[0] = [1.85, 0.2, lerp(0.95, -0.35, smooth(k))];
+          else both([1.55, lerp(el, 0.05, sn), 0.08]);
+        }
       }
       if (carrying && !celebrate) arm[1] = [0.55, 2.05, -0.15];
       // Stiff-arm: the free arm locks out into the defender.
@@ -22507,6 +22628,7 @@ void main(){
           look = clamp(d, -1.1, 1.1) * (running ? 0.4 : 0.8);
         }
       }
+      if (opp && blocking) look *= 0.2;
       const bounce = running && fall === 0 ? Math.abs(Math.cos(ph)) * 0.05 * stride : 0;
       if (anthem) look = 0;
       const bank = running && fall === 0 ? clamp(-(st.turn || 0) * 0.09 * stride, -0.38, 0.38) : 0;
