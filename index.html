@@ -1284,7 +1284,7 @@ body.clean .grid.g2:has(table:not(.st) thead th:nth-child(8)) { grid-template-co
 }
 
 /* Realistic look: broadcast grading and a lens vignette */
-body.real-look #fieldCv { filter: contrast(1.07) saturate(1.1) brightness(1.02); }
+body.real-look #fieldCv { filter: contrast(1.05) saturate(0.97) brightness(1.02); }
 body.real-look #fieldWrap { position: relative; }
 body.real-look #fieldWrap::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
   background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.32) 100%), linear-gradient(180deg, rgba(255,240,210,0.05), rgba(0,0,0,0) 35%); }
@@ -13507,6 +13507,181 @@ window.GM = window.GM || {};
       });
     }
 
+    // A face seen through the facemask: shadow from the helmet brow, eyes with whites,
+    // brows, a nose with shading, lips, and (for some) a beard and eye black.
+    faceFront(ctx, hx, hy, hr, skin, look, a) {
+      const fy = hy + hr * 0.18;
+      // Soft shading: the helmet shadows the forehead and the sides of the face.
+      const sg = ctx.createRadialGradient(hx, fy + hr * 0.1, hr * 0.1, hx, fy, hr * 0.62);
+      sg.addColorStop(0, 'rgba(255,225,200,0.1)');
+      sg.addColorStop(0.7, 'rgba(0,0,0,0)');
+      sg.addColorStop(1, 'rgba(0,0,0,0.3)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.ellipse(hx, fy, hr * 0.5, hr * 0.56, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,0.38)';
+      ctx.beginPath();
+      ctx.ellipse(hx, hy - hr * 0.2, hr * 0.5, hr * 0.14, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Eye black on some players.
+      if (look % 2 === 0) {
+        ctx.fillStyle = 'rgba(12,12,14,0.85)';
+        for (const sd of [-1, 1]) {
+          ctx.beginPath();
+          ctx.ellipse(hx + sd * hr * 0.21, hy + hr * 0.2, hr * 0.12, hr * 0.045, sd * 0.15, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      for (const sd of [-1, 1]) {
+        const ex = hx + sd * hr * 0.2, ey = hy + hr * 0.05;
+        // Brow, then the eye: white, iris, a glint.
+        ctx.strokeStyle = 'rgba(25,18,12,0.75)';
+        ctx.lineWidth = Math.max(0.5, hr * 0.06);
+        ctx.beginPath();
+        ctx.moveTo(ex - sd * hr * 0.1, ey - hr * 0.1);
+        ctx.lineTo(ex + sd * hr * 0.11, ey - hr * 0.12);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(238,234,226,0.95)';
+        ctx.beginPath();
+        ctx.ellipse(ex, ey, hr * 0.085, hr * 0.045, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#2a1b10';
+        ctx.beginPath();
+        ctx.arc(ex + sd * hr * 0.01, ey, hr * 0.04, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,0.3)';
+        ctx.fillRect(ex - hr * 0.09, ey - hr * 0.055, hr * 0.18, hr * 0.02);
+      }
+      // Nose: a shaded side and the nostrils.
+      ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+      ctx.lineWidth = Math.max(0.5, hr * 0.05);
+      ctx.beginPath();
+      ctx.moveTo(hx + hr * 0.03, hy + hr * 0.1);
+      ctx.quadraticCurveTo(hx + hr * 0.09, hy + hr * 0.28, hx + hr * 0.02, hy + hr * 0.33);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(0,0,0,0.3)';
+      for (const sd of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(hx + sd * hr * 0.055, hy + hr * 0.34, hr * 0.03, hr * 0.018, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Beard or stubble on some, then the lips.
+      const beard = ((a.i || 0) * 3 + look) % 4;
+      if (beard === 0 || beard === 1) {
+        ctx.fillStyle = beard === 0 ? 'rgba(22,16,12,0.78)' : 'rgba(22,16,12,0.3)';
+        ctx.beginPath();
+        ctx.moveTo(hx - hr * 0.42, fy + hr * 0.05);
+        ctx.quadraticCurveTo(hx - hr * 0.36, fy + hr * 0.58, hx, fy + hr * 0.58);
+        ctx.quadraticCurveTo(hx + hr * 0.36, fy + hr * 0.58, hx + hr * 0.42, fy + hr * 0.05);
+        ctx.quadraticCurveTo(hx + hr * 0.22, fy + hr * 0.3, hx, fy + hr * 0.2);
+        ctx.quadraticCurveTo(hx - hr * 0.22, fy + hr * 0.3, hx - hr * 0.42, fy + hr * 0.05);
+        ctx.fill();
+      }
+      ctx.strokeStyle = 'rgba(70,30,25,0.7)';
+      ctx.lineWidth = Math.max(0.5, hr * 0.05);
+      ctx.beginPath();
+      ctx.moveTo(hx - hr * 0.12, hy + hr * 0.47);
+      ctx.quadraticCurveTo(hx, hy + hr * 0.5, hx + hr * 0.12, hy + hr * 0.47);
+      ctx.stroke();
+    }
+
+    // The face in profile behind the cage: brow shadow, eye, nose, lips and chin.
+    faceSide(ctx, hx, hy, hr, skin, look) {
+      const fx = hx + hr * 0.78;
+      ctx.fillStyle = skin;
+      ctx.beginPath();
+      // Nose and chin profile.
+      ctx.moveTo(fx + hr * 0.24, hy - hr * 0.05);
+      ctx.lineTo(fx + hr * 0.4, hy + hr * 0.24);
+      ctx.lineTo(fx + hr * 0.27, hy + hr * 0.3);
+      ctx.lineTo(fx + hr * 0.3, hy + hr * 0.45);
+      ctx.quadraticCurveTo(fx + hr * 0.3, hy + hr * 0.66, fx + hr * 0.05, hy + hr * 0.66);
+      ctx.lineTo(fx, hy + hr * 0.1);
+      ctx.closePath();
+      ctx.fill();
+      const sg = ctx.createLinearGradient(fx - hr * 0.3, 0, fx + hr * 0.4, 0);
+      sg.addColorStop(0, 'rgba(0,0,0,0.35)');
+      sg.addColorStop(0.55, 'rgba(0,0,0,0)');
+      sg.addColorStop(1, 'rgba(255,225,200,0.08)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.ellipse(fx, hy + hr * 0.2, hr * 0.32, hr * 0.48, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(0,0,0,0.4)';
+      ctx.fillRect(fx - hr * 0.28, hy - hr * 0.14, hr * 0.6, hr * 0.13);
+      if (look % 2 === 0) {
+        ctx.fillStyle = 'rgba(12,12,14,0.85)';
+        ctx.fillRect(fx - hr * 0.03, hy + hr * 0.13, hr * 0.24, hr * 0.06);
+      }
+      ctx.fillStyle = 'rgba(238,234,226,0.95)';
+      ctx.beginPath();
+      ctx.ellipse(fx + hr * 0.13, hy + hr * 0.05, hr * 0.06, hr * 0.04, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#2a1b10';
+      ctx.beginPath();
+      ctx.arc(fx + hr * 0.16, hy + hr * 0.05, hr * 0.03, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(70,30,25,0.65)';
+      ctx.lineWidth = Math.max(0.5, hr * 0.045);
+      ctx.beginPath();
+      ctx.moveTo(fx + hr * 0.18, hy + hr * 0.42);
+      ctx.lineTo(fx + hr * 0.29, hy + hr * 0.41);
+      ctx.stroke();
+    }
+
+    // A hand: palm, a thumb and the line of the fingers. Gloves get grip texture and a
+    // wrist strap instead of a shiny blob.
+    hand(ctx, hx, hy, la, H, col, glove, skin) {
+      const s0 = H * 0.034;
+      ctx.save();
+      ctx.translate(hx, hy);
+      ctx.rotate(-la);
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      // Palm and fingers, curled a little.
+      ctx.moveTo(-s0 * 0.75, -s0 * 0.55);
+      ctx.quadraticCurveTo(-s0 * 0.85, s0 * 0.6, -s0 * 0.35, s0 * 1.2);
+      ctx.quadraticCurveTo(s0 * 0.2, s0 * 1.45, s0 * 0.6, s0 * 1.0);
+      ctx.quadraticCurveTo(s0 * 0.85, s0 * 0.2, s0 * 0.7, -s0 * 0.55);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(0,0,0,0.32)';
+      ctx.lineWidth = Math.max(0.5, H * 0.006);
+      ctx.stroke();
+      // Thumb.
+      ctx.beginPath();
+      ctx.ellipse(s0 * 0.75, s0 * 0.15, s0 * 0.24, s0 * 0.42, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Finger creases.
+      ctx.strokeStyle = glove ? 'rgba(0,0,0,0.3)' : 'rgba(60,30,20,0.3)';
+      ctx.lineWidth = Math.max(0.4, H * 0.004);
+      ctx.beginPath();
+      for (const fx of [-0.35, 0, 0.32]) {
+        ctx.moveTo(s0 * fx, s0 * 0.55);
+        ctx.lineTo(s0 * fx * 1.1, s0 * 1.15);
+      }
+      ctx.stroke();
+      if (glove) {
+        // Tacky palm and a wrist strap, matte.
+        ctx.fillStyle = 'rgba(255,255,255,0.09)';
+        ctx.beginPath();
+        ctx.ellipse(-s0 * 0.05, s0 * 0.35, s0 * 0.45, s0 * 0.35, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.fillRect(-s0 * 0.75, -s0 * 0.7, s0 * 1.45, s0 * 0.28);
+      } else {
+        // Knuckles catch a little light; the palm side is lighter skin.
+        ctx.fillStyle = 'rgba(255,220,195,0.12)';
+        ctx.beginPath();
+        ctx.ellipse(s0 * 0.1, s0 * 0.5, s0 * 0.4, s0 * 0.18, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+      void skin;
+    }
+
     // Open-field moves by the ball carrier: a juke, a spin, a hurdle over a diving
     // defender or a stiff-arm that puts him on the turf. Never announced, just shown.
     moves(r, scene) {
@@ -16326,7 +16501,7 @@ window.GM = window.GM || {};
           ctx.moveTo(-n1 * tw * 0.5, hipY - n2 * tw * 0.5);
           ctx.lineTo(kx - n1 * kw * 0.55, ky - n2 * kw * 0.55);
           ctx.stroke();
-          ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+          ctx.strokeStyle = 'rgba(255,255,255,0.07)';
           ctx.lineWidth = tw * 0.2;
           ctx.beginPath();
           ctx.moveTo(n1 * tw * 0.25, hipY + n2 * tw * 0.25);
@@ -16358,7 +16533,7 @@ window.GM = window.GM || {};
             ctx.ellipse(kpx, kpy, kw * 0.52, kw * 0.43, thigh, 0, Math.PI * 2);
             ctx.stroke();
             ctx.setLineDash([]);
-            ctx.fillStyle = 'rgba(255,255,255,0.22)';
+            ctx.fillStyle = 'rgba(255,255,255,0.11)';
             ctx.beginPath();
             ctx.ellipse(kpx + n1 * kw * 0.22, kpy + n2 * kw * 0.22 - kw * 0.12, kw * 0.32, kw * 0.18, thigh, 0, Math.PI * 2);
             ctx.fill();
@@ -16687,18 +16862,21 @@ window.GM = window.GM || {};
             ctx.stroke();
           }
           const gc = ref ? skin : ['QB', 'K', 'P'].includes(a.pos) && ph > 0 ? skin : gloveC || skin;
-          ctx.fillStyle = gc;
-          ctx.beginPath();
-          ctx.ellipse(hx, hy, H * 0.035, H * 0.03, la, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.strokeStyle = 'rgba(0,0,0,0.4)';
-          ctx.lineWidth = Math.max(0.6, H * 0.008);
-          ctx.stroke();
-          if (gloveC && gc === gloveC) {
-            ctx.fillStyle = 'rgba(255,255,255,0.35)';
+          if (H > 26 && (!GM.F.on || !GM.F.on('toyplayers'))) this.hand(ctx, hx, hy, la, H, gc, !!(gloveC && gc === gloveC), skin);
+          else {
+            ctx.fillStyle = gc;
             ctx.beginPath();
-            ctx.ellipse(hx + H * 0.01, hy, H * 0.02, H * 0.016, la, 0, Math.PI * 2);
+            ctx.ellipse(hx, hy, H * 0.035, H * 0.03, la, 0, Math.PI * 2);
             ctx.fill();
+            ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+            ctx.lineWidth = Math.max(0.6, H * 0.008);
+            ctx.stroke();
+            if (gloveC && gc === gloveC) {
+              ctx.fillStyle = 'rgba(255,255,255,0.35)';
+              ctx.beginPath();
+              ctx.ellipse(hx + H * 0.01, hy, H * 0.02, H * 0.016, la, 0, Math.PI * 2);
+              ctx.fill();
+            }
           }
         } else {
         ctx.strokeStyle = ref ? '#f4f4f4' : kit.jersey;
@@ -16910,7 +17088,7 @@ window.GM = window.GM || {};
             ctx.ellipse(px * sw * 0.3, -H * 0.285, sw * 0.17, H * 0.04, px * 0.2, 0, Math.PI * 2);
             ctx.fill();
           }
-          ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+          ctx.strokeStyle = 'rgba(255,255,255,0.1)';
           ctx.lineWidth = H * 0.014;
           ctx.beginPath();
           ctx.moveTo(-sw * 0.5, -H * 0.27);
@@ -16987,8 +17165,8 @@ window.GM = window.GM || {};
         ctx.fillRect(hx, hy - hr * 0.5, hr * 1.2, hr * 0.16);
       } else {
         const hg = ctx.createRadialGradient(hx - hr * 0.35, hy - hr * 0.45, hr * 0.1, hx, hy, hr * 1.1);
-        hg.addColorStop(0, 'rgba(255,255,255,0.85)');
-        hg.addColorStop(0.18, shell);
+        hg.addColorStop(0, 'rgba(255,255,255,0.55)');
+        hg.addColorStop(0.22, shell);
         hg.addColorStop(1, shell);
         ctx.fillStyle = hg;
         ctx.beginPath();
@@ -17029,11 +17207,14 @@ window.GM = window.GM || {};
             ctx.beginPath();
             ctx.ellipse(hx, hy + hr * 0.18, hr * 0.5, hr * 0.56, 0, 0, Math.PI * 2);
             ctx.fill();
-            ctx.fillStyle = 'rgba(0,0,0,0.35)';
-            ctx.fillRect(hx - hr * 0.5, hy - hr * 0.2, hr, hr * 0.16);
-            ctx.fillStyle = '#111';
-            ctx.fillRect(hx - hr * 0.32, hy + hr * 0.02, hr * 0.2, hr * 0.07);
-            ctx.fillRect(hx + hr * 0.12, hy + hr * 0.02, hr * 0.2, hr * 0.07);
+            if (rp && hr > 4.5) this.faceFront(ctx, hx, hy, hr, skin, look, a);
+            else {
+              ctx.fillStyle = 'rgba(0,0,0,0.35)';
+              ctx.fillRect(hx - hr * 0.5, hy - hr * 0.2, hr, hr * 0.16);
+              ctx.fillStyle = '#111';
+              ctx.fillRect(hx - hr * 0.32, hy + hr * 0.02, hr * 0.2, hr * 0.07);
+              ctx.fillRect(hx + hr * 0.12, hy + hr * 0.02, hr * 0.2, hr * 0.07);
+            }
             if (visor) {
               ctx.fillStyle = look === 2 ? 'rgba(18,20,28,0.9)' : 'rgba(120,180,255,0.55)';
               ctx.fillRect(hx - hr * 0.48, hy - hr * 0.12, hr * 0.96, hr * 0.28);
@@ -17097,19 +17278,22 @@ window.GM = window.GM || {};
             ctx.beginPath();
             ctx.ellipse(hx + hr * 0.78, hy + hr * 0.2, hr * 0.32, hr * 0.48, 0, 0, Math.PI * 2);
             ctx.fill();
-            ctx.fillStyle = 'rgba(0,0,0,0.3)';
-            ctx.fillRect(hx + hr * 0.5, hy - hr * 0.12, hr * 0.6, hr * 0.12);
-            if (look % 2 === 0) {
-              ctx.fillStyle = '#111';
-              ctx.fillRect(hx + hr * 0.75, hy + hr * 0.08, hr * 0.28, hr * 0.08);
+            if (hr > 4.5) this.faceSide(ctx, hx, hy, hr, skin, look);
+            else {
+              ctx.fillStyle = 'rgba(0,0,0,0.3)';
+              ctx.fillRect(hx + hr * 0.5, hy - hr * 0.12, hr * 0.6, hr * 0.12);
+              if (look % 2 === 0) {
+                ctx.fillStyle = '#111';
+                ctx.fillRect(hx + hr * 0.75, hy + hr * 0.08, hr * 0.28, hr * 0.08);
+              }
             }
             // Crisp shine on the shell and a bumper at the back.
-            ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-            ctx.lineWidth = hr * 0.09;
+            ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+            ctx.lineWidth = hr * 0.07;
             ctx.beginPath();
             ctx.ellipse(hx - hr * 0.05, hy - hr * 0.12, hr * 0.78, hr * 0.62, 0, -Math.PI * 0.88, -Math.PI * 0.62);
             ctx.stroke();
-            ctx.fillStyle = 'rgba(255,255,255,0.55)';
+            ctx.fillStyle = 'rgba(255,255,255,0.3)';
             ctx.beginPath();
             ctx.ellipse(hx + hr * 0.25, hy - hr * 0.62, hr * 0.14, hr * 0.07, -0.3, 0, Math.PI * 2);
             ctx.fill();
@@ -32877,6 +33061,8 @@ void main(){
     if (m && (m[4] == null || +m[4] >= 0.99)) return [+m[1], +m[2], +m[3]];
     return null;
   };
+  // Real fabric and skin are a touch less saturated than pure paint colors.
+  const mute = (c) => { const g = (c[0] + c[1] + c[2]) / 3; return c.map((v) => v + (g - v) * 0.1); };
   const mix = (c, t, k) => `rgb(${c.map((v, i) => Math.round(v + (t[i] - v) * k)).join(',')})`;
   const W0 = [255, 246, 228], B0 = [10, 12, 22];
   const handler = {
@@ -32887,13 +33073,13 @@ void main(){
       if (key === 'stroke') return tg.tube || (tg.tube = (...a) => {
         const ctx = tg.ctx, c = tg.sc, lw = ctx.lineWidth;
         if (!c || a.length || !(lw * tg.sx >= tg.H * 0.035)) return ctx.stroke(...a);
-        ctx.strokeStyle = mix(c, B0, 0.22);
+        ctx.strokeStyle = mix(c, B0, 0.2);
         ctx.stroke();
         ctx.lineWidth = lw * 0.62;
         ctx.strokeStyle = mix(c, W0, 0.03);
         ctx.stroke();
         ctx.lineWidth = lw * 0.24;
-        ctx.strokeStyle = mix(c, W0, tg.night ? 0.16 : 0.24);
+        ctx.strokeStyle = mix(c, W0, tg.night ? 0.06 : 0.09);
         ctx.stroke();
         ctx.lineWidth = lw;
         ctx.strokeStyle = tg.sv;
@@ -32903,7 +33089,7 @@ void main(){
     },
     set(tg, key, val) {
       if (key === 'fillStyle') {
-        const c = parse(val);
+        const c0 = parse(val), c = c0 && mute(c0);
         if (c) {
           const ctx = tg.ctx;
           const inv = ctx.getTransform().inverse();
@@ -32912,10 +33098,11 @@ void main(){
           let gr = tg.cache.get(key2);
           if (!gr) {
             gr = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
-            gr.addColorStop(0, mix(c, W0, tg.night ? 0.2 : 0.26));
-            gr.addColorStop(0.42, mix(c, W0, 0.04));
-            gr.addColorStop(0.62, mix(c, B0, 0.12));
-            gr.addColorStop(1, mix(c, B0, 0.46));
+            // Matte, like cloth and skin: a soft light falloff, no shiny hot spot.
+            gr.addColorStop(0, mix(c, W0, tg.night ? 0.08 : 0.12));
+            gr.addColorStop(0.45, mix(c, W0, 0.02));
+            gr.addColorStop(0.7, mix(c, B0, 0.14));
+            gr.addColorStop(1, mix(c, B0, 0.36));
             tg.cache.set(key2, gr);
           }
           ctx.fillStyle = gr;
