@@ -13395,6 +13395,11 @@ window.GM = window.GM || {};
         /* decorative */
       }
       try {
+        this.moves(r, scene);
+      } catch (e) {
+        /* decorative */
+      }
+      try {
         this.addTackle(r, scene);
       } catch (e) {
         scene.tackle = null;
@@ -13500,6 +13505,96 @@ window.GM = window.GM || {};
           res();
         };
       });
+    }
+
+    // Open-field moves by the ball carrier: a juke, a spin, a hurdle over a diving
+    // defender or a stiff-arm that puts him on the turf. Never announced, just shown.
+    moves(r, scene) {
+      const c = scene.carrier, K = r.kind;
+      if (!c || !c.fn || !this.realistic || !this.realistic() || scene.custom || scene.pregame) return;
+      if (!['run', 'scramble', 'pass', 'kickoff', 'punt'].includes(K) || (K === 'pass' && !r.complete)) return;
+      const t0 = Math.max(scene.handT || 0, scene.tCatch != null ? scene.tCatch : 0, K === 'kickoff' || K === 'punt' ? 0.35 : 0);
+      const N = 100, f0 = c.fn;
+      const sp = (t) => { const a = f0(Math.max(0, t - 0.01)), b = f0(Math.min(1, t + 0.01)); return Math.hypot(b.x - a.x, b.y - a.y) * 50; };
+      let last = t0;
+      for (let i = N; i > t0 * N; i--) if (sp(i / N) > 2) { last = i / N; break; }
+      const span = Math.min(last, 0.86) - t0;
+      if (span < 0.22) return;
+      const yds = Math.abs(r.yards || 0);
+      let n = yds >= 25 ? 2 : yds >= 7 ? (Math.random() < 0.8 ? 1 : 0) : Math.random() < 0.3 ? 1 : 0;
+      if (r.td && yds >= 12) n = Math.max(n, 1);
+      if (!n) return;
+      const all = scene.all || scene.actors || [];
+      const foes = all.filter((a) => a.side !== c.side && a.fn);
+      const beaten = (scene.beaten = scene.beaten || new Set());
+      const times = n === 1 ? [t0 + span * U.rf(0.35, 0.6)] : [t0 + span * 0.3, t0 + span * 0.68];
+      for (const tm of times) {
+        const f = c.fn;
+        const pm = f(tm), pb = f(tm - 0.03), pa = f(tm + 0.03);
+        let vx = pa.x - pb.x, vy = pa.y - pb.y;
+        const vl = Math.hypot(vx, vy) || 1;
+        vx /= vl;
+        vy /= vl;
+        // The defender he beats: the closest one who isn't already beaten.
+        const d = foes.filter((a) => !beaten.has(a)).sort((m, o) => { const q1 = m.fn(tm), q2 = o.fn(tm); return Math.hypot(q1.x - pm.x, q1.y - pm.y) - Math.hypot(q2.x - pm.x, q2.y - pm.y); })[0];
+        if (!d) break;
+        const dq = d.fn(tm);
+        if (Math.hypot(dq.x - pm.x, dq.y - pm.y) > 14) continue;
+        beaten.add(d);
+        const kind = U.pick(K === 'scramble' ? ['juke', 'stiff'] : ['juke', 'juke', 'spin', 'hurdle', 'stiff', 'stiff']);
+        const side = Math.random() < 0.5 ? 1 : -1;
+        const nx = -vy * side, ny = vx * side; // the way he cuts
+        // Where the defender meets him: in front for a hurdle, to the side for the others.
+        const meet = kind === 'hurdle' ? { x: pm.x + vx * 0.7, y: pm.y + vy * 0.7 } : kind === 'juke' ? { x: pm.x + vx * 1.2 - nx * 0.6, y: pm.y + vy * 1.2 - ny * 0.6 } : { x: pm.x + vx * 0.9 + nx * 0.9, y: pm.y + vy * 0.9 + ny * 0.9 };
+        const df = d.fn, ta = Math.max(0, tm - 0.16);
+        const dStart = df(ta);
+        const goesDown = kind === 'hurdle' || kind === 'stiff' || (kind === 'juke' && Math.random() < 0.45);
+        const dv = { x: meet.x - dStart.x, y: meet.y - dStart.y };
+        d.fn = (t) => {
+          if (t <= ta) return df(t);
+          if (t <= tm) {
+            const k = trap((t - ta) / (tm - ta), 0, 0.15);
+            return { x: lerp(dStart.x, meet.x, k), y: lerp(dStart.y, meet.y, k) };
+          }
+          // Carried past by his own momentum (he bit on the fake), then gets up and chases.
+          const slide = (goesDown ? 0.9 : 1.6) * (1 - Math.exp(-(t - tm) / 0.05));
+          const dl = Math.hypot(dv.x, dv.y) || 1;
+          const base = { x: meet.x + (dv.x / dl) * slide, y: meet.y + (dv.y / dl) * slide };
+          if (goesDown) return base;
+          const k = U.smooth((t - tm - 0.08) / 0.4) * 0.6;
+          const cp = c.fn(Math.min(1, t));
+          return { x: lerp(base.x, cp.x - vx * 2, k), y: lerp(base.y, cp.y - vy * 2, k) };
+        };
+        if (goesDown) {
+          d.downAt = kind === 'hurdle' ? tm - 0.035 : tm + 0.01;
+          d.downSide = kind === 'hurdle' ? 1 : -1;
+        }
+        // The runner's side of it.
+        if (kind === 'juke') {
+          const J = U.rf(1.4, 2.2), tEnd = Math.max(tm + 0.2, last);
+          c.fn = (t) => {
+            const p = f(t);
+            if (t < tm - 0.025) return p;
+            const on = U.smooth((t - (tm - 0.025)) / 0.05), off = 1 - U.smooth((t - tm - 0.04) / (tEnd - tm));
+            return { x: p.x + nx * J * on * off, y: p.y + ny * J * on * off };
+          };
+          (c.jukes = c.jukes || []).push({ at: tm, side });
+        } else if (kind === 'spin') {
+          c.fn = (t) => {
+            const p = f(t);
+            if (t < tm - 0.03 || t > tm + 0.06) return p;
+            const k = Math.sin(((t - (tm - 0.03)) / 0.09) * Math.PI);
+            return { x: p.x + nx * 0.5 * k, y: p.y + ny * 0.5 * k };
+          };
+          (c.spins = c.spins || []).push(tm - 0.02);
+        } else if (kind === 'hurdle') {
+          const lift0 = c.lift;
+          c.lift = (t) => (t > tm - 0.045 && t < tm + 0.035 ? Math.sin(((t - (tm - 0.045)) / 0.08) * Math.PI) * 1.15 : lift0 ? lift0(t) : 0);
+          (c.hurdles = c.hurdles || []).push(tm - 0.045);
+        } else {
+          (c.stiffs = c.stiffs || []).push(tm);
+        }
+      }
     }
 
     // The play's keyframes are on a fixed clock, so a short gain left the ball carrier
@@ -13770,22 +13865,39 @@ window.GM = window.GM || {};
         if (peak > 4) at = U.clamp(last - 0.01, t0 + 0.08, 0.86);
       }
       const all = scene.all || scene.actors || [];
-      const foes = all.filter((a) => a.side !== c.side && a.fn);
+      const beaten = scene.beaten || new Set();
+      const foes = all.filter((a) => a.side !== c.side && a.fn && !beaten.has(a));
       if (!foes.length) return;
-      // Once he's hit, his momentum carries him a little further and then he's down: no
-      // more running on after the tackle.
-      if (K !== 'sack') {
-        const cf0 = c.fn;
-        c.fn = (t) => (t <= at ? cf0(t) : cf0(at + 0.05 * (1 - Math.exp(-(t - at) / 0.05))));
-      }
       const hit = c.fn(at);
       let tk = r.tackler != null ? this.roleOfPid(foes, r.tackler) : null;
       if (K === 'sack') tk = this.roleOfPid(foes, r.sacker) || tk;
       if (!tk) tk = foes.slice().sort((m, n) => { const pm = m.fn(at), pn = n.fn(at); return Math.hypot(pm.x - hit.x, pm.y - hit.y) - Math.hypot(pn.x - hit.x, pn.y - hit.y); })[0];
-      const cf = c.fn, tf = tk.fn;
+      const tf = tk.fn;
       const a0 = Math.max(0, at - 0.14);
       const from = tf(a0);
       const ang = Math.atan2(from.y - hit.y, from.x - hit.x);
+      // A big hit: a short gain, a fumble, a sack or a hard-hitting defender. It isn't
+      // announced; the runner is stopped cold, driven back and lifted off his feet.
+      const P = this.game && this.findPlayerPos && r.tackler != null ? this.findPlayerPos(c.side === 'home' ? 'away' : 'home', r.tackler) : null;
+      const enforcer = !!(P && P.traits && P.traits.includes('enforcer'));
+      const big = this.realistic && this.realistic() && (r.fumble || (K === 'sack' && Math.random() < 0.45) || ((r.yards || 0) <= 2 && Math.random() < 0.4) || (enforcer && Math.random() < 0.6) || Math.random() < 0.1);
+      // Once he's hit, his momentum carries him a little further and then he's down: no
+      // more running on after the tackle.
+      const cf0 = c.fn;
+      if (big) {
+        const bx = -Math.cos(ang), by = -Math.sin(ang), push = U.rf(1.4, 2.2);
+        const h0 = cf0(at);
+        c.fn = (t) => {
+          if (t <= at) return cf0(t);
+          const k = 1 - Math.exp(-(t - at) / 0.045);
+          return { x: h0.x + bx * push * k, y: h0.y + by * push * k };
+        };
+        const lift0 = c.lift;
+        c.lift = (t) => (t > at && t < at + 0.09 ? Math.sin(((t - at) / 0.09) * Math.PI) * 0.55 : lift0 ? lift0(t) : 0);
+      } else if (K !== 'sack') {
+        c.fn = (t) => (t <= at ? cf0(t) : cf0(at + 0.05 * (1 - Math.exp(-(t - at) / 0.05))));
+      }
+      const cf = c.fn;
       // He keeps running on his own line and bends into the carrier, speeding up into the
       // hit (no stop-and-go), then stays wrapped up with him as they go down.
       tk.fn = (t) => {
@@ -13807,7 +13919,11 @@ window.GM = window.GM || {};
         ddx /= dl;
         ddy /= dl;
       }
-      scene.tackle = { at, carrier: c, tackler: tk, dx: ddx, dy: ddy, pile: [] };
+      if (big) {
+        ddx = -Math.cos(ang);
+        ddy = -Math.sin(ang);
+      }
+      scene.tackle = { at, carrier: c, tackler: tk, dx: ddx, dy: ddy, pile: [], big };
       // A couple of teammates pile in behind the tackler.
       const near = foes.filter((a) => a !== tk).sort((m, n) => { const pm = m.fn(1), pn = n.fn(1); return Math.hypot(pm.x - hit.x, pm.y - hit.y) - Math.hypot(pn.x - hit.x, pn.y - hit.y); }).slice(0, 2);
       if (this.real15 && this.real15() && K !== 'sack') scene.tackle.pile = near.slice(0, U.ri(1, 2));
@@ -14407,7 +14523,11 @@ window.GM = window.GM || {};
         const t0 = this.t;
         const u = U.clamp(((now - this.start) * this.speed) / s.dur, 0, 1);
         this.t = s.warp && u < 1 ? s.warp(u) : u;
-        if (s.tackle && t0 < s.tackle.at && this.t >= s.tackle.at && GM.Sound && GM.Sound.hit && this.fx()) GM.Sound.hit(s.r && Math.abs(s.r.yards || 0) < 3);
+        if (s.tackle && t0 < s.tackle.at && this.t >= s.tackle.at && GM.Sound && GM.Sound.hit && this.fx()) GM.Sound.hit(s.tackle.big || (s.r && Math.abs(s.r.yards || 0) < 3));
+        // A big hit jolts the camera (no caption: you see it and hear it).
+        if (s.tackle && s.tackle.big && t0 < s.tackle.at && this.t >= s.tackle.at && this.cv && this.cv.animate && !(GM.F.on && GM.F.on('reducemotion'))) {
+          this.cv.animate([{ transform: 'translate(0,0)' }, { transform: 'translate(-5px,3px)' }, { transform: 'translate(4px,-3px)' }, { transform: 'translate(-2px,2px)' }, { transform: 'translate(0,0)' }], { duration: 260, easing: 'ease-out' });
+        }
         if (this.t >= 1 && this.done) this.done();
       }
       this.draw(now);
@@ -16034,6 +16154,8 @@ window.GM = window.GM || {};
       const prof = Math.abs((hX * cr.x + hY * cr.y) / hl);
       const toward = (hX * cr.y - hY * cr.x) / hl < 0;
       const k3 = rm ? Math.max(0.16, prof) : 1;
+      // A spin move: he turns all the way around in a blink.
+      if (a.spins && !ref && !bench) for (const sp of a.spins) if (t > sp && t < sp + 0.08 && Math.cos(((t - sp) / 0.08) * Math.PI * 2) < 0) face = -face;
       const fbView = rm && k3 < 0.5 && !(s && s.custom === 'swap');
       // Pre-snap stance: linemen in a three-point stance, everyone else bent at the knees.
       const pre = !ref && !bench && ((s.presnap && t >= 0.97) || (s.r && t < 0.03)) && !running;
@@ -16041,6 +16163,8 @@ window.GM = window.GM || {};
       if (a.pose === 'hold' || e.kneel || a.pose === 'kneel') crouch = 1;
       if (a.pose === 'bow' && t > (a.poseAt || 0)) crouch = 0.35;
       if (a.pose === 'snap' && t < 0.15) crouch = 1;
+      // Hurdling a diving defender: knees tucked up high.
+      if (a.hurdles) for (const h of a.hurdles) if (t > h && t < h + 0.08) crouch = Math.max(crouch, Math.sin(((t - h) / 0.08) * Math.PI) * 0.9);
       let kickK = a.kickAt != null ? U.clamp((t - (a.kickAt - 0.05)) / 0.12, 0, 1) : 0;
       if (e.kicker) kickK = ((performance.now() / 2600) % 1) < 0.18 ? ((performance.now() / 2600) % 1) / 0.18 : 0;
       // Tackles: the carrier and tackler go to the ground.
@@ -16064,11 +16188,21 @@ window.GM = window.GM || {};
         fallDepth = 0.3;
       } else if (tk && !ref && !bench && (a === tk.carrier || a === tk.tackler)) {
         // Bodies fall the way bodies do: slow to tip, then quicker to the turf, with a little settle.
-        const fk = U.clamp((t - tk.at - (a === tk.tackler ? 0.015 : 0)) / 0.11, 0, 1);
+        const fk = U.clamp((t - tk.at - (a === tk.tackler ? 0.015 : 0)) / (tk.big ? 0.075 : 0.11), 0, 1);
         fall = fk < 0.85 ? Math.pow(fk / 0.85, 1.7) * 1.03 : 1.03 - 0.03 * U.smooth((fk - 0.85) / 0.15);
         const sc = tk.dx * cr.x + tk.dy * cr.y;
         fallSide = sc >= 0 ? 1 : -1;
         fallDepth = 1 - Math.min(1, Math.abs(sc));
+      }
+      // Beaten in the open field: dove at a hurdler's legs or got stiff-armed to the turf.
+      if (a.downAt != null && t > a.downAt && !ref && !bench) {
+        const up = U.smooth((t - a.downAt - 0.42) / 0.14);
+        const f2 = U.smooth((t - a.downAt) / 0.07) * (1 - up);
+        if (f2 > fall) {
+          fall = f2;
+          fallSide = (a.downSide || 1) * (face || 1);
+          fallDepth = 0;
+        }
       }
       const celebrate = (s.celebrate && a === s.celebrate.who && t > s.celebrate.at) || !!e.cheer || !!e.bucket || (a.cheer != null && t > a.cheer);
       const carrying = !ref && !bench && s.carrier === a && !celebrate;
@@ -16159,7 +16293,9 @@ window.GM = window.GM || {};
         ctx.translate((1 - k3) * H * 0.06 * (far ? -1 : 1), 0);
         const dim = far ? 'rgba(0,0,0,0.22)' : null;
         if (rp) {
-          const tw = H * (big ? 0.14 : 0.122), kw = H * (big ? 0.1 : 0.088);
+          const fit = !GM.F.on || !GM.F.on('toyplayers');
+          // Fitted game pants: snug through the thigh, tight at the knee.
+          const tw = H * (big ? 0.14 : 0.122) * (fit ? 0.92 : 1), kw = H * (big ? 0.1 : 0.088) * (fit ? 0.86 : 1);
           const tdl = Math.hypot(kx, ky - hipY) || 1;
           const n1 = (ky - hipY) / tdl, n2 = -kx / tdl;
           const mx = kx + Math.sin(sh) * L2 * k3 * 0.26, my = ky + Math.cos(sh) * L2 * 0.26;
@@ -16206,14 +16342,43 @@ window.GM = window.GM || {};
             ctx.lineTo(kx - n1 * kw * 0.42, ky - n2 * kw * 0.42);
             ctx.stroke();
           }
-          ctx.fillStyle = pants;
-          ctx.beginPath();
-          ctx.ellipse(kx + n1 * kw * 0.12, ky + n2 * kw * 0.12, kw * 0.58, kw * 0.52, thigh, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.fillStyle = 'rgba(255,255,255,0.12)';
-          ctx.beginPath();
-          ctx.ellipse(kx + n1 * kw * 0.3, ky + n2 * kw * 0.3, kw * 0.25, kw * 0.2, thigh, 0, Math.PI * 2);
-          ctx.fill();
+          if (fit) {
+            // Knee pad: a raised, stitched pad in the pants, lit on top.
+            const kpx = kx + n1 * kw * 0.16, kpy = ky + n2 * kw * 0.16;
+            ctx.fillStyle = pants;
+            ctx.beginPath();
+            ctx.ellipse(kpx, kpy, kw * 0.7, kw * 0.6, thigh, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+            ctx.lineWidth = Math.max(0.5, H * 0.008);
+            ctx.stroke();
+            ctx.strokeStyle = 'rgba(0,0,0,0.16)';
+            ctx.setLineDash([H * 0.012, H * 0.01]);
+            ctx.beginPath();
+            ctx.ellipse(kpx, kpy, kw * 0.52, kw * 0.43, thigh, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+            ctx.fillStyle = 'rgba(255,255,255,0.22)';
+            ctx.beginPath();
+            ctx.ellipse(kpx + n1 * kw * 0.22, kpy + n2 * kw * 0.22 - kw * 0.12, kw * 0.32, kw * 0.18, thigh, 0, Math.PI * 2);
+            ctx.fill();
+            // Pants hem just under the knee, where the sock starts.
+            ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+            ctx.lineWidth = Math.max(0.5, H * 0.009);
+            ctx.beginPath();
+            ctx.moveTo(mx + Math.cos(sh) * kw * 0.5, my - Math.sin(sh) * kw * 0.5);
+            ctx.lineTo(mx - Math.cos(sh) * kw * 0.5, my + Math.sin(sh) * kw * 0.5);
+            ctx.stroke();
+          } else {
+            ctx.fillStyle = pants;
+            ctx.beginPath();
+            ctx.ellipse(kx + n1 * kw * 0.12, ky + n2 * kw * 0.12, kw * 0.58, kw * 0.52, thigh, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.12)';
+            ctx.beginPath();
+            ctx.ellipse(kx + n1 * kw * 0.3, ky + n2 * kw * 0.3, kw * 0.25, kw * 0.2, thigh, 0, Math.PI * 2);
+            ctx.fill();
+          }
           // Calf in the sock: muscle at the top, thin at the ankle.
           const c1x = mx, c1y = my;
           ctx.strokeStyle = 'rgba(0,0,0,0.38)';
@@ -16349,6 +16514,10 @@ window.GM = window.GM || {};
           const k = (t - 0.12) / 0.18;
           ang = k < 0.5 ? lerp(-1.2, -3.0, k * 2) : lerp(-3.0, 0.6, (k - 0.5) * 2);
           bend = 0.3;
+        } else if (rm && a.stiffs && a.stiffs.some((x) => t > x - 0.045 && t < x + 0.03) && !far) {
+          // A stiff-arm: the free arm locks out into the defender's facemask.
+          ang = -1.5;
+          bend = 0.02;
         } else if (rm && sc.tackle && sc.tackle.tackler === a && t > sc.tackle.at - 0.07 && t < sc.tackle.at + 0.12) {
           // Arms out, then wrapped around the ball carrier.
           const k = U.clamp((t - (sc.tackle.at - 0.07)) / 0.08, 0, 1);
@@ -16596,24 +16765,27 @@ window.GM = window.GM || {};
       // Real bodies are much thinner from the side (chest to back) than across the shoulders.
       const wide = realBody ? (rm ? 0.74 + (1 - k3) * 0.42 : 0.9) : rm ? 1 + (1 - k3) * 0.32 : 1;
       const sw = H * (realBody ? (big ? 0.335 : slim ? 0.27 : 0.3) : big ? 0.36 : slim ? (rp ? 0.3 : 0.28) : rp ? 0.33 : 0.31) * wide, ww = H * (realBody ? (big ? 0.22 : slim ? 0.14 : 0.16) : big ? 0.24 : rp ? 0.15 : 0.18) * wide;
-      ctx.beginPath();
-      ctx.moveTo(-ww / 2, H * 0.02);
-      ctx.lineTo(ww / 2, H * 0.02);
-      if (realBody) {
-        // An athlete's V: narrow waist, lats flaring up to rounded shoulder pads, sloped traps.
-        ctx.bezierCurveTo(ww * 0.62, -H * 0.07, sw * 0.42, -H * 0.13, sw * 0.46, -H * 0.2);
-        ctx.bezierCurveTo(sw * 0.53, -H * 0.255, sw * 0.46, -H * 0.325, sw * 0.27, -H * 0.322);
-        ctx.quadraticCurveTo(0, -H * 0.352, -sw * 0.27, -H * 0.322);
-        ctx.bezierCurveTo(-sw * 0.46, -H * 0.325, -sw * 0.53, -H * 0.255, -sw * 0.46, -H * 0.2);
-        ctx.bezierCurveTo(-sw * 0.42, -H * 0.13, -ww * 0.62, -H * 0.07, -ww / 2, H * 0.02);
-      } else {
-        ctx.quadraticCurveTo(sw * 0.48, -H * 0.12, sw / 2, -H * 0.24);
-        ctx.quadraticCurveTo(sw / 2, -H * 0.31, sw * 0.18, -H * 0.31);
-        ctx.lineTo(-sw * 0.18, -H * 0.31);
-        ctx.quadraticCurveTo(-sw / 2, -H * 0.31, -sw / 2, -H * 0.24);
-        ctx.quadraticCurveTo(-sw * 0.48, -H * 0.12, -ww / 2, H * 0.02);
-      }
-      ctx.closePath();
+      const torsoPath = () => {
+        ctx.beginPath();
+        ctx.moveTo(-ww / 2, H * 0.02);
+        ctx.lineTo(ww / 2, H * 0.02);
+        if (realBody) {
+          // An athlete's V: narrow waist, lats flaring up to rounded shoulder pads, sloped traps.
+          ctx.bezierCurveTo(ww * 0.62, -H * 0.07, sw * 0.42, -H * 0.13, sw * 0.46, -H * 0.2);
+          ctx.bezierCurveTo(sw * 0.53, -H * 0.255, sw * 0.46, -H * 0.325, sw * 0.27, -H * 0.322);
+          ctx.quadraticCurveTo(0, -H * 0.352, -sw * 0.27, -H * 0.322);
+          ctx.bezierCurveTo(-sw * 0.46, -H * 0.325, -sw * 0.53, -H * 0.255, -sw * 0.46, -H * 0.2);
+          ctx.bezierCurveTo(-sw * 0.42, -H * 0.13, -ww * 0.62, -H * 0.07, -ww / 2, H * 0.02);
+        } else {
+          ctx.quadraticCurveTo(sw * 0.48, -H * 0.12, sw / 2, -H * 0.24);
+          ctx.quadraticCurveTo(sw / 2, -H * 0.31, sw * 0.18, -H * 0.31);
+          ctx.lineTo(-sw * 0.18, -H * 0.31);
+          ctx.quadraticCurveTo(-sw / 2, -H * 0.31, -sw / 2, -H * 0.24);
+          ctx.quadraticCurveTo(-sw * 0.48, -H * 0.12, -ww / 2, H * 0.02);
+        }
+        ctx.closePath();
+      };
+      torsoPath();
       if (ref && e.trainer) {
         ctx.fillStyle = e.polo || '#d6d9de';
         ctx.fill();
@@ -16636,6 +16808,27 @@ window.GM = window.GM || {};
         sh.addColorStop(1, 'rgba(255,255,255,0.12)');
         ctx.fillStyle = sh;
         ctx.fill();
+        if (realBody && rp) {
+          // The jersey wraps around a round chest: darker toward the sides, not a flat board.
+          ctx.save();
+          ctx.clip();
+          ctx.strokeStyle = 'rgba(0,0,0,0.17)';
+          ctx.lineWidth = sw * 0.24;
+          ctx.stroke();
+          ctx.strokeStyle = 'rgba(0,0,0,0.1)';
+          ctx.lineWidth = sw * 0.44;
+          ctx.stroke();
+          // Chest and side seams.
+          ctx.strokeStyle = 'rgba(0,0,0,0.13)';
+          ctx.lineWidth = Math.max(0.5, H * 0.007);
+          ctx.beginPath();
+          ctx.moveTo(-sw * 0.33, -H * 0.2);
+          ctx.quadraticCurveTo(-ww * 0.42, -H * 0.08, -ww * 0.38, H * 0.0);
+          ctx.moveTo(sw * 0.33, -H * 0.2);
+          ctx.quadraticCurveTo(ww * 0.42, -H * 0.08, ww * 0.38, H * 0.0);
+          ctx.stroke();
+          ctx.restore();
+        }
         ctx.lineWidth = Math.max(0.6, H * 0.012);
         ctx.strokeStyle = 'rgba(0,0,0,0.4)';
         ctx.stroke();
@@ -16665,8 +16858,49 @@ window.GM = window.GM || {};
             ctx.fillRect(sw * 0.08, -H * 0.01, H * 0.045, H * 0.12);
           }
         }
-        ctx.fillStyle = 'rgba(0,0,0,0.35)';
-        ctx.fillRect(-ww / 2, -H * 0.005, ww, H * 0.022);
+        if (realBody && rp) {
+          // Jersey tucked into the pants, with a belt and a buckle.
+          const bw = ww * 1.08, by0 = -H * 0.012, bh = H * 0.03;
+          ctx.fillStyle = pants;
+          ctx.beginPath();
+          ctx.moveTo(-bw / 2, by0);
+          ctx.quadraticCurveTo(0, by0 + H * 0.008, bw / 2, by0);
+          ctx.lineTo(bw / 2, by0 + bh);
+          ctx.quadraticCurveTo(0, by0 + bh + H * 0.008, -bw / 2, by0 + bh);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = 'rgba(14,16,22,0.78)';
+          ctx.fill();
+          ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+          ctx.lineWidth = Math.max(0.5, H * 0.006);
+          ctx.beginPath();
+          ctx.moveTo(-bw / 2, by0 + H * 0.003);
+          ctx.quadraticCurveTo(0, by0 + H * 0.011, bw / 2, by0 + H * 0.003);
+          ctx.stroke();
+          // Blousing of the jersey just above the belt.
+          ctx.strokeStyle = 'rgba(0,0,0,0.22)';
+          ctx.lineWidth = Math.max(0.5, H * 0.008);
+          ctx.beginPath();
+          for (let i = -2; i <= 2; i++) {
+            ctx.moveTo(i * bw * 0.16 - bw * 0.04, by0 - H * 0.002);
+            ctx.quadraticCurveTo(i * bw * 0.16, by0 - H * 0.02, i * bw * 0.16 + bw * 0.05, by0 - H * 0.002);
+          }
+          ctx.stroke();
+          if (k3 < 0.6 || !rm) {
+            const bx = 0, bs = H * 0.03;
+            ctx.fillStyle = '#c8ccd4';
+            ctx.fillRect(bx - bs / 2, by0 + H * 0.001, bs, bh * 0.92);
+            ctx.fillStyle = 'rgba(20,22,28,0.85)';
+            ctx.fillRect(bx - bs * 0.28, by0 + bh * 0.25, bs * 0.56, bh * 0.45);
+          } else {
+            // From the side: a belt loop.
+            ctx.fillStyle = 'rgba(0,0,0,0.4)';
+            ctx.fillRect(ww * 0.15, by0, H * 0.008, bh);
+          }
+        } else {
+          ctx.fillStyle = 'rgba(0,0,0,0.35)';
+          ctx.fillRect(-ww / 2, -H * 0.005, ww, H * 0.022);
+        }
         if (rp) {
           const bare = a.jsw && a.jsw(t).bare;
           // Shoulder pads under the jersey: rounded caps, a lit top edge.
@@ -16688,7 +16922,11 @@ window.GM = window.GM || {};
           vg2.addColorStop(0.6, 'rgba(0,0,0,0)');
           vg2.addColorStop(1, 'rgba(0,0,0,0.25)');
           ctx.fillStyle = vg2;
-          ctx.fillRect(-sw / 2, -H * 0.33, sw, H * 0.35);
+          ctx.save();
+          torsoPath();
+          ctx.clip();
+          ctx.fillRect(-sw / 2, -H * 0.36, sw, H * 0.4);
+          ctx.restore();
           ctx.strokeStyle = 'rgba(0,0,0,0.2)';
           ctx.lineWidth = H * 0.01;
           ctx.beginPath();
