@@ -995,6 +995,9 @@ body.clean .cl-live #controls { display: flex; flex-wrap: wrap; gap: 8px; align-
 body.clean .cl-live #controls .cl-more-btn { margin-left: auto; }
 body.clean .cl-live #controls .cl-more { display: none; flex-basis: 100%; flex-wrap: wrap; gap: 8px; align-items: center; padding-top: 10px; margin-top: 2px; border-top: 1px solid var(--line-soft); }
 body.clean .cl-live #controls.cl-open .cl-more { display: flex; }
+body.clean .cl-live #controls .cl-more { min-width: 0; max-width: 100%; }
+body.clean .cl-live #controls .cl-more .row { flex-wrap: wrap; max-width: 100%; min-width: 0; }
+body.clean .cl-live #controls .cl-more .seg { flex-wrap: wrap; max-width: 100%; }
 body.clean .cl-flow { background: var(--panel); border: 1px solid rgba(148, 163, 184, 0.1); border-radius: 14px; padding: 0 14px; order: 6; }
 body.clean .cl-flow > summary { cursor: pointer; list-style: none; padding: 12px 0; font-family: var(--display); font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; font-size: 1rem; display: flex; align-items: center; gap: 10px; }
 body.clean .cl-flow > summary::-webkit-details-marker { display: none; }
@@ -5617,7 +5620,7 @@ window.GM = window.GM || {};
     { id: 'audibles', group: 'Game day', label: 'Audibles', desc: 'See the defense’s pre-snap look in coach mode (sometimes disguised), and flip your play to the other side.' },
     { id: 'diagrams', group: 'Game day', label: 'Play diagrams', desc: 'Small route and blocking drawings on every play call.' },
     { id: 'advisor', group: 'Game day', label: 'Fourth-down advisor', desc: 'Win chances for going for it, punting and kicking on fourth down in coach mode.' },
-    { id: 'cameras', group: 'Game day', label: 'Replay cameras', desc: 'Watch replays from the end zone, the skycam or in slow motion.' },
+    { id: 'cameras', group: 'Game day', label: 'Replay cameras', desc: 'Pick the angle for any replay: broadcast, chase cam, reverse angle, end zone, skycam or slow motion.' },
     { id: 'atmosphere', group: 'Game day', label: 'Stadium atmosphere', desc: 'A crowd that jumps on big plays and fireworks after touchdowns.' },
     { id: 'injuredreserve', group: 'Team building', label: 'Injured reserve and concussions', desc: 'Put long injuries on IR to free a roster spot (four-week minimum, three returns a season); concussions go through the protocol.' },
     { id: 'poschange', group: 'Team building', label: 'Position changes', desc: 'Move players to a related position, with a short learning curve.' },
@@ -9121,7 +9124,7 @@ window.GM = window.GM || {};
 
   F.LIST.push(
     { id: 'weathershift', group: 'Game day', label: 'Weather that changes', desc: 'Rain can start, snow can pile up and the wind can pick up during a game.' },
-    { id: 'playercam', group: 'Game day', label: 'Player cam replays', desc: 'Isolated replays that follow one player after big plays.' },
+    { id: 'playercam', group: 'Game day', label: 'Instant replays', desc: 'After touchdowns, turnovers and big gains, a team-color wipe and the replay: a low chase camera behind the key player in slow motion with a telestrator circling him and drawing his path, then (on the biggest plays) the reverse angle from the other sideline.' },
     { id: 'sidereporter', group: 'Game day', label: 'Sideline reporter', desc: 'Injury updates, halftime quotes and sideline notes during games.' },
     { id: 'halfroom', group: 'Game day', label: 'Halftime locker room', desc: 'A halftime speech and two adjustments that change the second half.' },
     { id: 'subsfield', group: 'Game day', label: 'Substitutions you can see', desc: 'Tired players jog off and fresh legs jog on.' },
@@ -15547,6 +15550,9 @@ window.GM = window.GM || {};
       if (this.view === 'high') return 'high';
       if (this.view === 'low') return 'low';
       if (this.view === 'iso') return 'iso';
+      if (this.view === 'chase') return 'chase';
+      // The reverse angle needs the 3D stadium (the drawn one only has the far stands).
+      if (this.view === 'reverse') return this._in3D ? 'reverse' : 'low';
       if (this.splash && this.splash.on) return 'bench';
       if (s && s.camRig) return 'custom';
       if (s && s.pregame === 'run') return t < 0.42 ? 'tunnel' : 'anthem';
@@ -15570,6 +15576,8 @@ window.GM = window.GM || {};
       else if (K === 'pass' || K === 'sack' || K === 'scramble') shots = pick([[{ at: 0, cam: 'sky' }], [{ at: 0, cam: 'sideline' }], [{ at: 0, cam: 'sideline' }]]);
       else if (K === 'run') shots = goal <= 20 ? pick([[{ at: 0, cam: 'endzone' }], [{ at: 0, cam: 'sideline' }]]) : pick([[{ at: 0, cam: 'sideline' }], [{ at: 0, cam: 'sideline' }], [{ at: 0, cam: 'endzone' }], [{ at: 0, cam: 'sky' }]]);
       else shots = [{ at: 0, cam: 'sideline' }];
+      // A long gain: the director cuts to the chase camera as he breaks into the open.
+      if ((K === 'run' || (K === 'pass' && r.complete)) && Math.abs(r.yards || 0) >= 25 && Math.random() < 0.5 && (!GM.F.on || GM.F.on('tvlook'))) shots = [...shots.filter((x) => x.at < 0.5), { at: 0.52, cam: 'follow' }];
       if (r.td || r.important) shots = [...shots, { at: 0.86, cam: 'low' }];
       scene.shots = shots;
     }
@@ -15620,6 +15628,23 @@ window.GM = window.GM || {};
         const q = a ? (a.fn ? a.fn(this.t) : a) : ball;
         const e = ease('iso', q.x, q.y, 0.18);
         return { cx: e.x - dir * 7, cy: Math.min(W + 12, e.y + 9), cz: 3.2, tx: e.x + dir * 1.5, ty: e.y, tz: 1.1, visible: 15, x0: e.x - 30, x1: e.x + 30 };
+      }
+      if ((shot === 'chase' || shot === 'reverse' || shot === 'follow') && s) {
+        // Replay angles locked on one player: behind him at his shoulder (chase), or from the
+        // opposite sideline down low (reverse).
+        if (s._iso === undefined) s._iso = this.isoPid != null ? this.roleOfPid(s.all || s.actors || [], this.isoPid) : null;
+        const a = s._iso || s.carrier;
+        const at = (tt) => (a ? (a.fn ? a.fn(tt) : a) : s.ball(tt));
+        const q = at(this.t), q0 = at(Math.max(0, this.t - 0.03));
+        let hx = q.x - q0.x, hy = q.y - q0.y;
+        const hl = Math.hypot(hx, hy);
+        const hd = ease('hd' + shot, hl > 0.05 ? hx / hl : dir, hl > 0.05 ? hy / hl : 0, 0.05);
+        const nl = Math.hypot(hd.x, hd.y) || 1;
+        const ux = hd.x / nl, uy = hd.y / nl;
+        const e = ease(shot, q.x, q.y, 0.2);
+        if (shot === 'reverse') return { cx: e.x + ux * 8, cy: Math.min(-3, e.y - 16), cz: 2.1, tx: e.x + ux * 1.5, ty: e.y, tz: 1.1, visible: 17, x0: e.x - 35, x1: e.x + 35, endCam: true };
+        // Chase: trail him, a little off his shoulder, lens at chest height.
+        return { cx: e.x - ux * 7 - uy * 1.6, cy: e.y - uy * 7 + ux * 1.6, cz: 2.4, tx: e.x + ux * 4, ty: e.y + uy * 4, tz: 1.0, visible: 13, x0: e.x - 45, x1: e.x + 45, endCam: true };
       }
       if (shot === 'tunnel') return { cx: 4, cy: W + 18, cz: 9, tx: -2, ty: C - 2, tz: 1, visible: 34, x0: -40, x1: 50 };
       if (shot === 'anthem') return { cx: 50, cy: W + 46, cz: 26, tx: 50, ty: C - 4, tz: 0, visible: 92, x0: -15, x1: 115 };
@@ -15782,6 +15807,15 @@ window.GM = window.GM || {};
         rig.tz = (rig.tz || 0) + Math.sin(n * 0.61 + 1) * 0.06 + Math.sin(n * 2.3) * 0.02;
         rig.cx += Math.sin(n * 0.37) * 0.25;
       }
+      // A big hit jolts the camera.
+      const tkS = s && s.tackle;
+      if (rig && tkS && tkS.big && t > tkS.at && t < tkS.at + 0.06 && !(GM.F.on && GM.F.on('reducemotion'))) {
+        const k = 1 - (t - tkS.at) / 0.06, n2 = (now || 0) / 16;
+        const amp = (shot === 'chase' || shot === 'low' ? 0.35 : 0.22) * k;
+        rig.cz += Math.sin(n2 * 2.7) * amp;
+        rig.tz = (rig.tz || 0) + Math.sin(n2 * 3.9 + 1) * amp * 0.7;
+        rig.tx += Math.sin(n2 * 3.1 + 2) * amp * 0.5;
+      }
       if (shot !== this.lastShot) {
         this.cutAt = now || 0;
         if (shot === 'sideline' || shot === 'high') this.bc.x = tx;
@@ -15794,6 +15828,7 @@ window.GM = window.GM || {};
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       const { s, t, ball, shot, rig } = this.bcShot(now);
       const P = this.bcCamera(rig);
+      this._bcP = P;
       const tm = this.teams;
       const wx = this.game && this.game.weather;
       const lt = this.lightNow();
@@ -18523,12 +18558,56 @@ window.GM = window.GM || {};
       }
     }
 
+    // The telestrator: a ring around the player the replay is about and his path from here.
+    telestrate(ctx, P, s, t) {
+      const T0 = this.tele;
+      if (!T0 || !s || !P) return;
+      if (T0.t0 == null) T0.t0 = Math.max(t, 0.06);
+      if (t < T0.t0) return;
+      const a = s._iso || (this.isoPid != null ? this.roleOfPid(s.all || s.actors || [], this.isoPid) : null) || s.carrier;
+      if (!a || !a.fn || t - T0.t0 > 0.4) return;
+      const fade = Math.min(1, (t - T0.t0) / 0.04) * (1 - U.smooth((t - T0.t0 - 0.32) / 0.08));
+      const q = a.fn(t);
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.strokeStyle = '#ffe14a';
+      ctx.shadowColor = 'rgba(0,0,0,0.6)';
+      ctx.shadowBlur = 4;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      const ring = [];
+      for (let i = 0; i <= 24; i++) {
+        const an = (i / 24) * Math.PI * 2;
+        ring.push(P(q.x + Math.cos(an) * 1.1, q.y + Math.sin(an) * 1.1, 0.05));
+      }
+      ctx.lineWidth = Math.max(2, ring[0].k * 0.12);
+      ctx.beginPath();
+      ring.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.stroke();
+      // Where he's going: the path ahead, drawn on the turf with an arrowhead.
+      const path = [];
+      for (let k = 0; k <= 16; k++) path.push(a.fn(Math.min(1, t + k * 0.025)));
+      const pts = path.map((p) => P(p.x, p.y, 0.05));
+      ctx.setLineDash([Math.max(4, pts[0].k * 0.5), Math.max(3, pts[0].k * 0.3)]);
+      ctx.beginPath();
+      pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.stroke();
+      ctx.setLineDash([]);
+      const e1 = pts[pts.length - 1], e0 = pts[pts.length - 3] || pts[0];
+      const ang = Math.atan2(e1.y - e0.y, e1.x - e0.x), L = Math.max(8, e1.k * 0.6);
+      ctx.beginPath();
+      ctx.moveTo(e1.x - Math.cos(ang - 0.5) * L, e1.y - Math.sin(ang - 0.5) * L);
+      ctx.lineTo(e1.x, e1.y);
+      ctx.lineTo(e1.x - Math.cos(ang + 0.5) * L, e1.y - Math.sin(ang + 0.5) * L);
+      ctx.stroke();
+      ctx.restore();
+    }
     // Camera angles for replays, then crowd and fireworks on top.
     draw(now) {
       const ctx = this.ctx;
       const W0 = this.w, H0 = this.h;
       const s = this.scene;
-      if (this.broadcastOn() && (!this.view || ['auto', 'slow', 'end', 'high', 'low', 'iso'].includes(this.view))) {
+      if (this.broadcastOn() && (!this.view || ['auto', 'slow', 'end', 'high', 'low', 'iso', 'chase', 'reverse'].includes(this.view))) {
         const v0 = this.view;
         if (v0 === 'auto' || v0 === 'slow') this.view = null;
         try {
@@ -18570,16 +18649,20 @@ window.GM = window.GM || {};
           this.drawFrame(now);
         }
       } else this.drawFrame(now);
+      if (this.tele && !this._in3D && this._bcP && s) {
+        ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+        this.telestrate(ctx, this._bcP, s, this.t);
+      }
       if (this.atmos) this.drawAtmosphere(now);
       if (this.view && this.view !== 'auto' && s) {
         ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
         ctx.fillStyle = 'rgba(8,12,20,0.75)';
-        ctx.fillRect(this.w - 118, 8, 110, 22);
+        ctx.fillRect(this.w - 148, 8, 140, 22);
         ctx.fillStyle = '#ffb627';
         ctx.font = '700 11px "IBM Plex Mono", monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillText(`REPLAY · ${this.view === 'end' ? 'END ZONE' : this.view === 'high' ? 'SKYCAM' : this.view === 'iso' ? 'PLAYER CAM' : 'SLOW-MO'}`, this.w - 63, 19);
+        ctx.fillText(`REPLAY · ${this.view === 'end' ? 'END ZONE' : this.view === 'high' ? 'SKYCAM' : this.view === 'iso' ? 'PLAYER CAM' : this.view === 'chase' ? 'CHASE CAM' : this.view === 'reverse' ? (this._in3D ? 'REVERSE ANGLE' : 'LOW ANGLE') : 'SLOW-MO'}`, this.w - 78, 19);
       }
     }
     cheer(level = 1) {
@@ -23505,6 +23588,7 @@ void main(){
       ctx.restore();
     }
     if (this.fx()) this.tvGraphics(ctx, P, s, t, now);
+    if (this.tele) this.telestrate(ctx, P, s, t);
     if (s.flag && t >= s.flag.at) {
       const k = clamp((t - s.flag.at) / 0.15, 0, 1);
       const fp = P(s.flag.x, s.flag.y, (1 - k) * 4);
@@ -28375,7 +28459,7 @@ void main(){
   wrap('controlsExtra', (lv) => {
     if (!F.on('cameras') || !lv.anim) return '';
     const c = lv.replayCam || 'auto';
-    return `<span class="row small" style="gap:6px"><span class="muted">Replay cam</span><div class="seg" role="group" aria-label="Replay camera">${[['auto', 'Broadcast'], ['end', 'End zone'], ['high', 'Skycam'], ['slow', 'Slow-mo']].map(([k, l]) => `<button data-act="replayCam" data-k="${k}" aria-pressed="${c === k}">${l}</button>`).join('')}</div></span>`;
+    return `<span class="row small" style="gap:6px;flex-wrap:wrap;max-width:100%"><span class="muted">Replay cam</span><div class="seg" role="group" aria-label="Replay camera" style="flex-wrap:wrap;max-width:100%">${[['auto', 'Broadcast'], ['chase', 'Chase'], ['reverse', 'Reverse'], ['end', 'End zone'], ['high', 'Skycam'], ['slow', 'Slow-mo']].map(([k, l]) => `<button data-act="replayCam" data-k="${k}" aria-pressed="${c === k}">${l}</button>`).join('')}</div></span>`;
   });
   X.actions.replayCam = (d) => {
     const lv = UI.live;
@@ -32144,14 +32228,45 @@ void main(){
     } else pid = r.kind === 'pass' && r.complete ? r.target : r.carrier;
     const p = pid != null ? L.p(pid) : null;
     if (!p) return;
-    gfx(lv, 'gfx-hurry', `🎥 PLAYER CAM · #${p.number} ${esc(p.last.toUpperCase())}`, 3600);
+    // The instant replay package: a team-color wipe, the chase cam in slow motion with the
+    // telestrator marking him, then (on the biggest plays) the reverse angle.
+    const team = g.team[p.tid === g.team.home.tid ? 'home' : r.side] || g.team.home;
+    await replayWipe(lv, team);
+    if (lv.dead || lv.fast || !lv.field) return;
+    gfx(lv, 'gfx-hurry', `🎥 REPLAY · #${p.number} ${esc(p.last.toUpperCase())}`, 3600);
     fld.isoPid = pid;
-    fld.view = 'iso';
-    await Promise.race([fld.play(r, 0.55, 150), sleep(8000)]);
+    fld.tele = {};
+    fld.view = 'chase';
+    await Promise.race([fld.play(r, 0.5, 150), sleep(9000)]);
+    if (lv.field && !lv.dead && !lv.fast && (r.td || r.turnover || r.int)) {
+      fld.tele = null;
+      await replayWipe(lv, team);
+      fld.view = fld._in3D ? 'reverse' : 'low';
+      await Promise.race([fld.play(r, 0.6, 150), sleep(8000)]);
+    }
     if (lv.field) {
       lv.field.view = 'auto';
       lv.field.isoPid = null;
+      lv.field.tele = null;
     }
+    await replayWipe(lv, team);
+  }
+  // A broadcast wipe: a slanted band in team colors sweeps across the picture with the logo.
+  function replayWipe(lv, team) {
+    const host = document.getElementById('fieldWrap');
+    if (!host || (GM.F.on && GM.F.on('reducemotion'))) return sleep(80);
+    if (!document.getElementById('rpWipeCss')) {
+      const st = document.createElement('style');
+      st.id = 'rpWipeCss';
+      st.textContent = '.rp-wipe{position:absolute;inset:0;pointer-events:none;z-index:30;overflow:hidden}.rp-wipe i{position:absolute;top:-20%;bottom:-20%;left:-60%;width:55%;transform:skewX(-18deg);animation:rpw .7s cubic-bezier(.6,0,.35,1) forwards;display:flex;align-items:center;justify-content:center}.rp-wipe i b{transform:skewX(18deg);font:900 clamp(22px,5vw,46px) "Big Shoulders Display",Impact,sans-serif;letter-spacing:.06em;color:#fff;text-shadow:0 2px 10px rgba(0,0,0,.5);white-space:nowrap}.rp-wipe i:nth-child(1){animation-delay:0s}.rp-wipe i:nth-child(2){width:62%;animation-delay:.06s}@keyframes rpw{0%{left:-70%}100%{left:125%}}';
+      document.head.appendChild(st);
+    }
+    const d = document.createElement('div');
+    d.className = 'rp-wipe';
+    d.innerHTML = `<i style="background:${team.c2}"></i><i style="background:linear-gradient(90deg,${team.c1},${team.c1} 85%,${team.c2})"><b>${esc(team.abbr || '')} · REPLAY</b></i>`;
+    host.appendChild(d);
+    setTimeout(() => d.remove(), 900);
+    return sleep(420);
   }
   async function gameDay(lv, kind) {
     const g = lv.game;
@@ -32249,7 +32364,7 @@ void main(){
         if (qb) setTimeout(() => reporter(lv, `${P.name(qb)} is on the bench with the tablet, going over that last series with his coordinator.`), 1500);
       }
       // Player cam after the biggest plays (not every one).
-      if (!x.note && F.on('playercam') && (lv.speed || 1) < 4 && (x.important || Math.abs(x.yards || 0) >= 30) && x.kind !== 'kickoff' && x.kind !== 'fg' && x.kind !== 'xp' && (lv._camAt == null || g.plays.length - lv._camAt >= 6) && U.chance(0.7)) {
+      if (!x.note && F.on('playercam') && (lv.speed || 1) < 4 && (x.important || x.td || x.turnover || x.int || Math.abs(x.yards || 0) >= 20 || (x.kind === 'sack' && x.down >= 3)) && x.kind !== 'kickoff' && x.kind !== 'fg' && x.kind !== 'xp' && (x.td || lv._camAt == null || g.plays.length - lv._camAt >= 4) && U.chance(x.td ? 0.9 : 0.75)) {
         lv._camAt = g.plays.length;
         await playerCam(lv, x);
       }
@@ -36406,6 +36521,8 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     // Back on: in-game injuries and returns, halftime and drive-to-drive adjustments, challenges and
     // booth review, weather that changes mid-game, celebrations and scuffles, disguised coverages.
     'questionable', 'halftime', 'adjust', 'challenges4', 'weathershift', 'tempers', 'disguise', 'returnblocks', 'gamedrama',
+    // Replays: the instant replay package after big plays, replay camera angles and the replay booth on reviews.
+    'playercam', 'cameras', 'replaybooth',
     // Team building
     'coaches', 'negotiation', 'aiTrades', 'scouting', 'traits', 'records', 'development', 'extensions', 'injuredreserve',
     'practicesquad', 'smartai', 'tradeblock', 'maddenratings', 'draftday', 'capgrowth',
@@ -36436,6 +36553,11 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     if (!s.settings.drama19) {
       for (const id of ['questionable', 'halftime', 'adjust', 'challenges4', 'weathershift', 'tempers', 'disguise', 'returnblocks', 'gamedrama']) s.settings.features[id] = true;
       s.settings.drama19 = 1;
+    }
+    // Replays came back into the core game: on in older leagues too.
+    if (!s.settings.replays21) {
+      for (const id of ['playercam', 'cameras', 'replaybooth']) s.settings.features[id] = true;
+      s.settings.replays21 = 1;
     }
     // The realistic look is the default: real-looking players instead of toys (toys stay in Settings).
     if (!s.settings.realLook) {
