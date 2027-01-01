@@ -18628,6 +18628,117 @@ window.GM = window.GM || {};
 
   /* ---------- shared resources ---------- */
   let SH = null;
+  // A football helmet shell in unit size: longer than wide, with jaw flaps that sweep down
+  // over the cheeks, a flared back over the neck, and the face and neck left open.
+  function helmetGeo(THREE) {
+    const geo = new THREE.SphereGeometry(1, 44, 30);
+    const pa = geo.attributes.position, n = pa.count;
+    const orig = new Float32Array(pa.array);
+    const keep = [];
+    const ix = geo.index;
+    const O = (i) => [orig[i * 3], orig[i * 3 + 1], orig[i * 3 + 2]];
+    for (let t = 0; t < ix.count; t += 3) {
+      const a = O(ix.getX(t)), b = O(ix.getX(t + 1)), c = O(ix.getX(t + 2));
+      // The middle of the grid square (both of its triangles agree), not the triangle's center,
+      // so the cut follows the grid instead of leaving a sawtooth edge.
+      const mid = (k) => (Math.min(a[k], b[k], c[k]) + Math.max(a[k], b[k], c[k])) / 2;
+      const y = mid(1);
+      const lons = [a, b, c].map((q) => Math.atan2(q[0], q[2]));
+      const lonMid = Math.abs(Math.max(...lons) - Math.min(...lons)) > Math.PI ? Math.PI : (Math.min(...lons) + Math.max(...lons)) / 2;
+      const x = Math.sin(lonMid), z = Math.cos(lonMid);
+      // Cut along the sphere's own grid (longitude and latitude) so the opening has clean edges.
+      const face = Math.abs(lonMid) < 0.7 && y < 0.06;
+      const neck = y < -0.8;
+      if (!face && !neck) keep.push(ix.getX(t), ix.getX(t + 1), ix.getX(t + 2));
+    }
+    geo.setIndex(keep);
+    for (let i = 0; i < n; i++) {
+      let [x, y, z] = O(i);
+      if (y < 0) {
+        const back = Math.max(0, -z), side = Math.min(1, Math.abs(x) * 1.2);
+        const jaw = side * Math.max(0, Math.min(1, (z + 0.1) / 0.7));
+        y *= 1 + 0.42 * back + 0.5 * jaw;
+        if (z < 0) z *= 1 + 0.12 * -y;
+        // The jaw flaps come in a little toward the chin.
+        if (jaw > 0) x *= 1 - 0.12 * jaw * Math.min(1, -y);
+      }
+      // A slight crown ridge and flatter sides.
+      x *= 0.9;
+      if (y > 0) y *= 1.03;
+      pa.setXYZ(i, x, y, z);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  }
+  // The facemask: round bars that wrap the front of the helmet, a center bar and side
+  // struts back to the jaw, in unit helmet size.
+  // A head with a face: brow ridge, eye sockets, nose, cheekbones, lips and chin pushed and
+  // pulled out of a sphere, keeping its texture coordinates so the painted face lines up.
+  function faceGeo(THREE) {
+    const geo = new THREE.SphereGeometry(1, 48, 36);
+    const pa = geo.attributes.position;
+    const bump = (du, dv, cu, cv, su, sv) => Math.exp(-(((du - cu) / su) ** 2) - (((dv - cv) / sv) ** 2));
+    for (let i = 0; i < pa.count; i++) {
+      const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i);
+      const th = Math.acos(Math.max(-1, Math.min(1, y))); // 0 at the top
+      const ph = Math.atan2(z, -x); // front (+z) at pi/2
+      const du = ph - Math.PI / 2, dv = th / Math.PI;
+      if (Math.abs(du) > 1.4) continue;
+      let d = 0;
+      d += 0.24 * bump(du, dv, 0, 0.55, 0.1, 0.07); // nose
+      d += 0.1 * bump(du, dv, 0, 0.5, 0.06, 0.05); // bridge
+      d += 0.09 * bump(du, dv, 0, 0.4, 0.55, 0.035); // brow ridge
+      d -= 0.09 * (bump(du, dv, 0.19, 0.445, 0.11, 0.035) + bump(du, dv, -0.19, 0.445, 0.11, 0.035)); // eye sockets
+      d += 0.06 * (bump(du, dv, 0.36, 0.52, 0.14, 0.06) + bump(du, dv, -0.36, 0.52, 0.14, 0.06)); // cheekbones
+      d += 0.07 * bump(du, dv, 0, 0.645, 0.16, 0.025); // lips
+      d -= 0.03 * bump(du, dv, 0, 0.69, 0.14, 0.02); // under the lip
+      d += 0.1 * bump(du, dv, 0, 0.75, 0.16, 0.05); // chin
+      d -= 0.05 * (bump(du, dv, 0.5, 0.66, 0.2, 0.08) + bump(du, dv, -0.5, 0.66, 0.2, 0.08)); // hollow cheeks
+      const k = 1 + d;
+      pa.setXYZ(i, x * k, y * k, z * k);
+    }
+    geo.computeVertexNormals();
+    return geo;
+  }
+  function cageGeo(THREE) {
+    const parts = [];
+    const tube = (pts, r = 0.042) => parts.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map((q) => new THREE.Vector3(...q))), 24, r, 6, false));
+    for (const [y, span, zr] of [[-0.12, 0.98, 1.1], [-0.48, 0.92, 1.16], [-0.82, 0.7, 1.1]]) {
+      const pts = [];
+      for (let k = 0; k <= 8; k++) {
+        const an = -span + (2 * span * k) / 8;
+        pts.push([Math.sin(an) * 0.86, y - Math.abs(an) * 0.05, Math.cos(an) * zr]);
+      }
+      tube(pts);
+    }
+    tube([[0, -0.12, 1.11], [0, -0.48, 1.17], [0, -0.82, 1.11], [0, -1.0, 0.98]]);
+    for (const sd of [1, -1]) {
+      tube([[sd * 0.72, -0.12, 0.66], [sd * 0.78, -0.48, 0.7], [sd * 0.62, -0.82, 0.78]]);
+      tube([[sd * 0.5, -0.48, 1.02], [sd * 0.46, -0.82, 0.98]], 0.036);
+    }
+    // Merge by hand (no BufferGeometryUtils in the bundle).
+    let total = 0, itot = 0;
+    for (const g of parts) {
+      total += g.attributes.position.count;
+      itot += g.index.count;
+    }
+    const pos = new Float32Array(total * 3), nor = new Float32Array(total * 3), idx = new Uint32Array(itot);
+    let vo = 0, io = 0;
+    for (const g of parts) {
+      pos.set(g.attributes.position.array, vo * 3);
+      nor.set(g.attributes.normal.array, vo * 3);
+      const gi = g.index.array;
+      for (let i = 0; i < gi.length; i++) idx[io + i] = gi[i] + vo;
+      vo += g.attributes.position.count;
+      io += gi.length;
+      g.dispose();
+    }
+    const out = new THREE.BufferGeometry();
+    out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    out.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    out.setIndex(new THREE.BufferAttribute(idx, 1));
+    return out;
+  }
   function shared() {
     if (SH) return SH;
     const THREE = T();
@@ -18669,6 +18780,11 @@ window.GM = window.GM || {};
       pole: new THREE.CylinderGeometry(0.03, 0.03, 2.2, 8),
       box: new THREE.BoxGeometry(1, 1, 1),
       cyl: new THREE.CylinderGeometry(1, 1, 1, 16),
+      // Shoulder pads: an open dome over the chest and back, not a pillow.
+      padDome: new THREE.SphereGeometry(1, 28, 12, 0, Math.PI * 2, 0, Math.PI * 0.56),
+      helmetShell: helmetGeo(THREE),
+      faceS: faceGeo(THREE),
+      cage: cageGeo(THREE),
     };
     const m = {
       mask: new THREE.MeshStandardMaterial({ color: '#c9ccd1', roughness: 0.35, metalness: 0.7 }),
@@ -19084,7 +19200,7 @@ window.GM = window.GM || {};
     const TAU = Math.PI * 2;
     const hgt = (x, y) => {
       const u = x / N, v = y / N; // v = 0 at the top of the canvas (the collar end of the lathe)
-      const weave = Math.sin(u * TAU * 64) * Math.sin(v * TAU * 64) * 0.18;
+      const weave = Math.sin(u * TAU * 64) * Math.sin(v * TAU * 64) * 0.04;
       const waist = Math.max(0, (v - 0.55) / 0.45);
       const folds = (Math.sin(u * TAU * 7 + Math.sin(v * TAU * 2) * 1.4) * 0.9 + Math.sin(u * TAU * 13 - v * 9) * 0.45) * waist * 1.4;
       const pits = Math.sin((u * 4 + v * 1.5) * TAU) * Math.max(0, 1 - Math.abs(v - 0.25) / 0.2) * 0.5;
@@ -19412,14 +19528,14 @@ void main(){
       return [[1, 1 - wh], [0, wh]];
     });
     // Hips and seat of the pants.
-    add(lathe([[0, -0.17], [0.138, -0.15], [0.196, -0.07], [0.212, 0.02], [0.201, 0.1], [0.18, 0.14], [0, 0.15]], 20), [0, 1.0, 0], 0.8, 1, (y, x) => {
+    add(lathe([[0, -0.17], [0.13, -0.15], [0.182, -0.07], [0.196, 0.02], [0.19, 0.1], [0.175, 0.14], [0, 0.15]], 20), [0, 1.0, 0], 0.78, 1, (y, x) => {
       const lw = cl((-0.04 - y) / 0.12) * 0.6;
       return [[0, 1 - lw], [x >= 0 ? 7 : 10, lw]];
     });
     for (const [k, x] of [[0, 0.115], [1, -0.115]]) {
       const HP = k ? 10 : 7, KN = HP + 1, AN = HP + 2;
       // Thigh: the pants, full at the top and tapering to the knee pad.
-      add(lathe([[0, -0.5], [0.09, -0.48], [0.106, -0.42], [0.123, -0.28], [0.137, -0.13], [0.139, -0.02], [0.118, 0.04], [0, 0.06]]), [x, 1.0, 0], 1, 1, (y) => {
+      add(lathe([[0, -0.5], [0.084, -0.48], [0.096, -0.42], [0.113, -0.28], [0.127, -0.13], [0.129, -0.02], [0.112, 0.04], [0, 0.06]]), [x, 1.0, 0], 0.92, 1, (y) => {
         const up = 0.45 * cl((y + 0.1) / 0.15), dn = 0.5 * cl((-0.39 - y) / 0.1);
         return [[HP, 1 - up - dn], [0, up], [KN, dn]];
       });
@@ -19475,14 +19591,14 @@ void main(){
       this.mat = { jersey: M('#888', 0.82), trim: M('#fff', 0.7), pants: M('#ddd', 0.45), sock: M('#444', 0.85), helmet: lite ? M('#333', 0.25, 0.2) : new THREE.MeshPhysicalMaterial({ color: '#333', roughness: 0.3, metalness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05 }), skin: M('#c68642', 0.5), glove: M('#222', 0.6), cleat: M('#111', 0.4) };
       if (!lite) {
         this.mat.jersey.normalMap = jerseyNormTex();
-        this.mat.jersey.normalScale = new THREE.Vector2(0.6, 0.6);
+        this.mat.jersey.normalScale = new THREE.Vector2(0.45, 0.45);
         // The face gets its own painted skin; the sheen reads as skin, not plastic.
         this.mat.face = M('#ffffff', 0.55);
         this.mat.skin.normalMap = skinNormTex();
         this.mat.skin.normalScale = new THREE.Vector2(0.7, 0.7);
         this.mat.skin.roughness = 0.46;
         this.mat.sock.normalMap = fabricTex();
-        this.mat.sock.normalScale = new THREE.Vector2(0.3, 0.3);
+        this.mat.sock.normalScale = new THREE.Vector2(0.12, 0.12);
       }
       const mesh = (geo, mat, cast = true) => {
         const o = new THREE.Mesh(geo, mat);
@@ -19519,16 +19635,17 @@ void main(){
       tm.position.y = lite ? 0.3 : 0.0;
       tm.scale.z = 0.74;
       torso.add(tm);
-      const pads = mesh(lite ? g.sphereLo : g.sphere, this.mat.jersey);
-      pads.position.y = 0.55;
-      pads.scale.set(0.36, 0.15, 0.25);
+      const pads = mesh(lite ? g.sphereLo : g.padDome, this.mat.jersey);
+      pads.position.y = lite ? 0.55 : 0.5;
+      if (lite) pads.scale.set(0.36, 0.15, 0.25);
+      else pads.scale.set(0.325, 0.135, 0.225);
       torso.add(pads);
       this.pads = pads;
       // Rounded shoulder caps of the pads under the jersey.
       for (const sd of [1, -1]) {
         const cap = mesh(lite ? g.sphereLo : g.sphere, this.mat.jersey);
-        cap.scale.set(0.12, 0.11, 0.14);
-        cap.position.set(sd * 0.27, 0.545, 0);
+        cap.scale.set(0.105, 0.095, 0.13);
+        cap.position.set(sd * 0.255, 0.535, 0);
         torso.add(cap);
       }
       if (!lite) {
@@ -19565,9 +19682,10 @@ void main(){
       const hel = (this.helmet = new THREE.Group());
       hel.scale.set(0.95, 1, 1.1);
       head.add(hel);
-      const shell = mesh(lite ? g.sphereLo : g.sphere, this.mat.helmet);
+      const shell = mesh(lite ? g.sphereLo : g.helmetShell, this.mat.helmet);
       shell.scale.setScalar(0.162);
       hel.add(shell);
+      if (!lite) this.mat.helmet.side = THREE.DoubleSide;
       if (!lite) {
         const stripe = mesh(g.stripe, this.mat.trim, false);
         stripe.rotation.y = Math.PI / 2;
@@ -19575,14 +19693,14 @@ void main(){
         this.stripe = stripe;
         this.logoL = new THREE.Mesh(g.plane, m.white);
         // Big side decals, turned a little toward the back so the TV camera behind the play sees them.
-        this.logoL.position.set(0.158, 0.0, -0.06);
+        this.logoL.position.set(0.142, 0.0, -0.05);
         this.logoL.rotation.y = Math.PI / 2 + 0.45;
-        this.logoL.scale.setScalar(0.2);
+        this.logoL.scale.setScalar(0.17);
         hel.add(this.logoL);
         this.logoR = new THREE.Mesh(g.plane, m.white);
-        this.logoR.position.set(-0.158, 0.0, -0.06);
+        this.logoR.position.set(-0.142, 0.0, -0.05);
         this.logoR.rotation.y = -Math.PI / 2 - 0.45;
-        this.logoR.scale.setScalar(0.2);
+        this.logoR.scale.setScalar(0.17);
         hel.add(this.logoR);
         // And one on the back of the helmet.
         this.logoB = new THREE.Mesh(g.plane, m.white);
@@ -19590,44 +19708,29 @@ void main(){
         this.logoB.rotation.y = Math.PI;
         this.logoB.scale.setScalar(0.15);
         hel.add(this.logoB);
-        const face = mesh(g.sphere, this.mat.face, false);
+        const face = mesh(g.faceS, this.mat.face, false);
         face.scale.set(0.095, 0.11, 0.08);
         face.position.set(0, -0.035, 0.1);
+        // Coarse field-wide shadow maps put blocky steps on a face this small; its paint already has the helmet's shade.
+        face.receiveShadow = false;
         head.add(face);
         this.face = face;
-        // The shell sweeps down over the jaw and flares at the back.
-        for (const sd of [1, -1]) {
-          const jw = mesh(g.sphere, this.mat.helmet, false);
-          jw.scale.set(0.05, 0.075, 0.085);
-          jw.position.set(sd * 0.115, -0.085, 0.045);
-          head.add(jw);
-        }
-        const flare = mesh(g.sphere, this.mat.helmet, false);
-        flare.scale.set(0.135, 0.06, 0.07);
-        flare.position.set(0, -0.09, -0.11);
-        head.add(flare);
-        this.jaws = head.children.slice(-3);
-        const strap = mesh(g.box, m.white, false);
-        strap.scale.set(0.05, 0.03, 0.04);
-        strap.position.set(0, -0.155, 0.1);
+        this.jaws = [];
+        const strap = mesh(g.sphere, shared().m.cup || (shared().m.cup = new THREE.MeshStandardMaterial({ color: '#e9ecef', roughness: 0.35, metalness: 0.05 })), false);
+        strap.scale.set(0.042, 0.03, 0.03);
+        strap.position.set(0, -0.15, 0.115);
         head.add(strap);
         this.strap = strap;
         this.visor = new THREE.Mesh(g.plane, new THREE.MeshStandardMaterial({ color: '#10131a', roughness: 0.05, metalness: 0.6, transparent: true, opacity: 0.85 }));
         this.visor.scale.set(0.15, 0.05, 1);
-        this.visor.position.set(0, 0.0, 0.178);
+        this.visor.position.set(0, -0.005, 0.172);
         this.visor.visible = false;
         head.add(this.visor);
         const mask = (this.mask = new THREE.Group());
-        for (const y of [-0.01, -0.065, -0.12]) {
-          const b = mesh(g.bar, m.mask, false);
-          b.position.y = y;
-          mask.add(b);
-        }
-        for (const vx of [0, -0.075, 0.075]) {
-          const vb = mesh(g.vbar, m.mask, false);
-          vb.position.set(vx, -0.065, vx ? 0.163 : 0.178);
-          mask.add(vb);
-        }
+        const cage = mesh(g.cage, m.mask, false);
+        cage.scale.set(0.162 * 0.95, 0.162, 0.162 * 1.1);
+        cage.position.y = 0.005;
+        mask.add(cage);
         head.add(mask);
         // The official's cap.
         const cap = (this.cap = new THREE.Group());
@@ -19677,9 +19780,21 @@ void main(){
         el.add(fo);
         const hand = mesh(lite ? g.sphereLo : g.sphere, this.mat.glove);
         // A gloved hand: flat and long, not a ball.
-        hand.scale.set(lite ? 0.055 : 0.048, lite ? 0.06 : 0.088, lite ? 0.05 : 0.032);
-        hand.position.y = lite ? -0.29 : -0.32;
+        hand.scale.set(lite ? 0.055 : 0.044, lite ? 0.06 : 0.06, lite ? 0.05 : 0.034);
+        hand.position.y = lite ? -0.29 : -0.31;
         el.add(hand);
+        if (!lite) {
+          // Fingers curled forward and a thumb, so it reads as a hand, not a paddle.
+          const fing = mesh(g.sphere, this.mat.glove, false);
+          fing.scale.set(0.04, 0.036, 0.03);
+          fing.position.set(0, -0.36, 0.018);
+          el.add(fing);
+          const th = mesh(g.sphere, this.mat.glove, false);
+          th.scale.set(0.016, 0.03, 0.016);
+          th.position.set(-sd * 0.03, -0.31, 0.03);
+          th.rotation.z = sd * 0.5;
+          el.add(th);
+        }
         let tape = null;
         if (!lite) {
           // Athletic tape around the wrist.
@@ -19728,11 +19843,15 @@ void main(){
         if (lite) ft.position.set(0, -0.02, 0.065);
         else {
           // A low-cut cleat: rounded toe, a sole underneath.
-          ft.scale.set(0.058, 0.042, 0.135);
-          ft.position.set(0, -0.025, 0.06);
+          ft.scale.set(0.05, 0.046, 0.112);
+          ft.position.set(0, -0.022, 0.05);
+          const heel = mesh(g.sphere, this.mat.cleat);
+          heel.scale.set(0.046, 0.048, 0.055);
+          heel.position.set(0, -0.02, -0.02);
+          an.add(heel);
           const sole = mesh(g.box, shared().m.black);
-          sole.scale.set(0.1, 0.018, 0.25);
-          sole.position.set(0, -0.058, 0.055);
+          sole.scale.set(0.088, 0.016, 0.2);
+          sole.position.set(0, -0.06, 0.035);
           an.add(sole);
         }
         an.add(ft);
