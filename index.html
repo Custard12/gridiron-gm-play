@@ -15054,14 +15054,14 @@ window.GM = window.GM || {};
       sg.addColorStop(0, night || lt === 'dome' ? '#0d1118' : '#2f3744');
       sg.addColorStop(1, night || lt === 'dome' ? '#232b38' : '#4a525e');
       quad(st, sg);
+      // A few fans shift in their seats every second or so, so the stands never freeze.
+      this._crowdFrame = !GM.F.on || (GM.F.on('stadiumfx') && !GM.F.on('toyplayers')) ? Math.floor((now || 0) / 1100) % 2 : 0;
       this.crowdUp = (!GM.F.on || GM.F.on('stadiumfx')) && ((this.excite || 0) > 0.25 || (this.standing || 0) > 0 ? Math.floor((now || 0) / 260) % 2 : 0);
       if (tm) {
         const pat = this.crowdPattern(ctx, [tm.home.c1, tm.home.c2, '#d7dce4', '#39414e', tm.home.c1]);
         if (pat && pat.setTransform) {
-          const A = P(x0, -9.5, 0.5), B = P(x0 + 10, -9.5, 0.5), D = P(x0, -44, 29);
-          pat.setTransform(new DOMMatrix([(B.x - A.x) / 120, (B.y - A.y) / 120, (D.x - A.x) / 420, (D.y - A.y) / 420, A.x, A.y]));
           ctx.globalAlpha = 0.85;
-          quad([P(x0, -9.5, 0.5), P(x1, -9.5, 0.5), P(x1, -44, 29), P(x0, -44, 29)], pat);
+          this.standsStrips(ctx, P, pat, x0, x1, [-9.5, 0.5], [-44, 29], quad, endCam);
           ctx.globalAlpha = 1;
         }
         // Aisles climb the lower bowl, with a section sign at the top of each.
@@ -15093,6 +15093,30 @@ window.GM = window.GM || {};
         }
         ctx.globalAlpha = 1;
       }
+      // Depth in the lower bowl: the upper deck's overhang shades the back rows, and a
+      // padded wall in team colors runs along the front with a rail above it.
+      if (tm && (!GM.F.on || GM.F.on('stadiumfx'))) {
+        const A = P(x0, -34, 20.5), B = P(x0, -46, 30);
+        const og = ctx.createLinearGradient(0, B.y, 0, A.y);
+        og.addColorStop(0, night || lt === 'dome' ? 'rgba(0,0,0,0.55)' : 'rgba(0,0,0,0.42)');
+        og.addColorStop(1, 'rgba(0,0,0,0)');
+        quad([P(x0, -34, 20.5), P(x1, -34, 20.5), P(x1, -46, 30), P(x0, -46, 30)], og);
+        const fa = P(x0, -9.1, 0), fb = P(x0, -9.1, 1.6);
+        const wg = ctx.createLinearGradient(0, fb.y, 0, fa.y);
+        wg.addColorStop(0, tm.home.c1);
+        wg.addColorStop(1, 'rgba(0,0,0,0.6)');
+        quad([P(x0, -9.05, 0), P(x1, -9.05, 0), P(x1, -9.1, 1.0), P(x0, -9.1, 1.0)], 'rgba(0,0,0,0.35)');
+        const r1 = P(x0, -9.6, 1.9), r2 = P(x1, -9.6, 1.9);
+        ctx.strokeStyle = 'rgba(190,198,210,0.55)';
+        ctx.lineWidth = Math.max(0.8, r1.k * 0.06);
+        ctx.beginPath();
+        ctx.moveTo(r1.x, r1.y);
+        ctx.lineTo(r2.x, r2.y);
+        ctx.stroke();
+        // A tunnel opening with a dark mouth near midfield.
+        const tq = [P(58, -9.2, 0), P(62, -9.2, 0), P(62, -9.6, 2.2), P(58, -9.6, 2.2)];
+        if (tq[0].zc > 2) quad(tq, '#07090d');
+      }
       // Upper deck, a lit facade between the tiers, and the roof rim.
       if (tm) {
         quad([P(x0, -47, 31), P(x1, -47, 31), P(x1, -47.5, 34), P(x0, -47.5, 34)], tm.home.c1);
@@ -15106,10 +15130,8 @@ window.GM = window.GM || {};
         quad(up, '#141a24');
         const pat2 = this.crowdPattern(ctx, [tm.home.c1, '#cfd6e0', tm.home.c2, '#2c3442']);
         if (pat2 && pat2.setTransform) {
-          const A = P(x0, -48.5, 34.5), B = P(x0 + 10, -48.5, 34.5), D = P(x0, -69, 51.5);
-          pat2.setTransform(new DOMMatrix([(B.x - A.x) / 120, (B.y - A.y) / 120, (D.x - A.x) / 420, (D.y - A.y) / 420, A.x, A.y]));
-          ctx.globalAlpha = 0.55;
-          quad([P(x0, -48.5, 34.5), P(x1, -48.5, 34.5), P(x1, -69, 51.5), P(x0, -69, 51.5)], pat2);
+          ctx.globalAlpha = 0.7;
+          this.standsStrips(ctx, P, pat2, x0, x1, [-48.5, 34.5], [-69, 51.5], quad, endCam);
           ctx.globalAlpha = 1;
         }
         quad([P(x0, -70, 52), P(x1, -70, 52), P(x1, -72, 56), P(x0, -72, 56)], '#0a0d13');
@@ -15124,6 +15146,17 @@ window.GM = window.GM || {};
           ctx.fillStyle = '#fffbe8';
           for (let i = 0; i < 6; i++) for (let j = 0; j < 2; j++) ctx.fillRect(a1.x + lw * (0.06 + i * 0.155), a2.y + lh * (0.15 + j * 0.45), lw * 0.11, lh * 0.32);
         }
+      }
+      // Air between the camera and the far stands: a soft haze that lifts the blacks and
+      // pushes the upper deck back (a warm glow under the lights at night).
+      if (tm && (!GM.F.on || GM.F.on('stadiumfx'))) {
+        const top = P(x0, -72, 56), bot = P(x0, -9, 0);
+        const hz = ctx.createLinearGradient(0, top.y, 0, bot.y);
+        const hc = night ? '255,236,200' : lt === 'dome' ? '210,220,235' : '200,215,235';
+        hz.addColorStop(0, `rgba(${hc},${night ? 0.16 : 0.2})`);
+        hz.addColorStop(0.55, `rgba(${hc},${night ? 0.07 : 0.08})`);
+        hz.addColorStop(1, `rgba(${hc},0)`);
+        quad([P(x0, -9, 0), P(x1, -9, 0), P(x1, -72, 56), P(x0, -72, 56)], hz);
       }
       if (this.fireworks || this.bannerRaise) this.skyShow(ctx, P, now);
       // Camera flashes pop in the crowd on big plays.
@@ -16249,6 +16282,35 @@ window.GM = window.GM || {};
       ctx.fillRect(base.x - base.k * 0.25, P(gx + out * 2, C, 1.6).y, Math.max(2, base.k * 0.5), base.y - P(gx + out * 2, C, 1.6).y);
     }
     // A full player (or official) seen by a 3D camera: real proportions, pads, helmet and pose.
+    identity(side, a) {
+      const lu = this.lineupFor(side);
+      const pl = lu && lu[a.pos] && lu[a.pos][a.i];
+      const name = pl ? `${pl.first || ''} ${pl.last || ''} ${pl.number || ''}` : `${side}${a.pos}${a.i}`;
+      this._ids = this._ids || {};
+      if (this._ids[name]) return this._ids[name];
+      let h = 2166136261;
+      for (let i = 0; i < name.length; i++) h = Math.imul(h ^ name.charCodeAt(i), 16777619) >>> 0;
+      const rnd = () => ((h = (Math.imul(h, 1103515245) + 12345) >>> 0) / 4294967296);
+      const pos = a.pos || '';
+      const bigM = ['OL', 'DL'].includes(pos), skill = ['WR', 'CB', 'S', 'RB'].includes(pos);
+      const id = {
+        look: Math.floor(rnd() * 7),
+        skin: ['#8d5524', '#c68642', '#e0ac69', '#f1c27d', '#5c3a1e', '#a86b3c', '#704524', '#4a2c17'][Math.floor(rnd() * 8)],
+        // Body: wide bodies up front, lean skill players, and everyone a little different.
+        bulk: (bigM ? 1.02 : skill ? 0.95 : 1) * (0.93 + rnd() * 0.14),
+        tall: 0.965 + rnd() * 0.07 + (pos === 'TE' || pos === 'OL' ? 0.015 : 0) - (pos === 'RB' || pos === 'CB' ? 0.015 : 0),
+        cleat: ['#f2f2f2', '#121417', 'team', '#121417', '#f2f2f2', bigM ? '#121417' : '#c6ff3a'][Math.floor(rnd() * 6)],
+        towel: !bigM && rnd() < 0.45,
+        // Hair out the back of the helmet: locs or braids.
+        hair: rnd() < (bigM ? 0.12 : 0.3) ? (rnd() < 0.6 ? 1 : 2) : 0,
+        hairCol: ['#15100b', '#24170d', '#3b2613', '#6b4423', '#c9a45c'][Math.floor(rnd() * 5)],
+        band: rnd() < 0.5 ? (rnd() < 0.5 ? '#f4f4f2' : rnd() < 0.5 ? '#15171c' : 'team') : null,
+        neckRoll: bigM && rnd() < 0.35,
+      };
+      this._ids[name] = id;
+      return id;
+    }
+
     bcFigure(ctx, P, e, s, t) {
       const ref = e.kind === 'ref';
       const bench = e.kind === 'bench';
@@ -16319,7 +16381,9 @@ window.GM = window.GM || {};
       const g = P(e.p.x, e.p.y, 0);
       const k = g.k;
       const big = ['OL', 'DL'].includes(a.pos), slim = ['WR', 'CB', 'S', 'K', 'P'].includes(a.pos);
-      const H = k * (ref ? 1.92 : big ? 2.05 : 2.0);
+      // Every real player has his own look, kept all game: build, height, gear and hair.
+      const who = !ref && !bench && !e.coach ? this.identity(side, a) : null;
+      const H = k * (ref ? 1.92 : big ? 2.05 : 2.0) * (who ? who.tall : 1);
       if (H < 3) return;
       // Toy players stand on a little plastic base in the team color (tabletop electric football).
       if (!ref && !bench && !e.coach && (!GM.F.on || GM.F.on('toyplayers')) && kit) {
@@ -16424,8 +16488,8 @@ window.GM = window.GM || {};
       }
       const celebrate = (s.celebrate && a === s.celebrate.who && t > s.celebrate.at) || !!e.cheer || !!e.bucket || (a.cheer != null && t > a.cheer);
       const carrying = !ref && !bench && s.carrier === a && !celebrate;
-      const skin = ['#8d5524', '#c68642', '#e0ac69', '#f1c27d', '#5c3a1e', '#a86b3c'][((a.i || 0) * 7 + (a.pos || 'x').length * 3 + (side === 'home' ? 1 : 0) + (e.seed || 0)) % 6];
-      const look = ((a.i || 0) * 5 + (a.pos || 'x').charCodeAt(0) + (side === 'home' ? 3 : 0) + (e.seed || 0)) % 7;
+      const skin = who ? who.skin : ['#8d5524', '#c68642', '#e0ac69', '#f1c27d', '#5c3a1e', '#a86b3c'][((a.i || 0) * 7 + (a.pos || 'x').length * 3 + (side === 'home' ? 1 : 0) + (e.seed || 0)) % 6];
+      const look = who ? who.look : ((a.i || 0) * 5 + (a.pos || 'x').charCodeAt(0) + (side === 'home' ? 3 : 0) + (e.seed || 0)) % 7;
       const fx16 = (!GM.F.on || GM.F.on('stadiumfx'));
       const sleeve = fx16 && !ref && !bench && (look === 1 || look === 4) ? (look === 1 ? '#15171c' : kit.trim) : null;
       const visor = fx16 && !ref && !bench && (look === 2 || look === 5);
@@ -16435,7 +16499,7 @@ window.GM = window.GM || {};
       const detail = H >= 22;
       const rp = H >= 14 && !ref && !bench && !e.coach && (!GM.F.on || GM.F.on('realplayers'));
       // Gear: cleats, gloves, tape, pads.
-      const cleat = (side === 'home') === ((a.i || 0) % 3 === 0) ? '#f2f2f2' : '#121417';
+      const cleat = who && who.cleat ? (who.cleat === 'team' ? kit.trim : who.cleat) : (side === 'home') === ((a.i || 0) % 3 === 0) ? '#f2f2f2' : '#121417';
       const gloveC = big ? '#1b1d22' : ['WR', 'RB', 'TE', 'CB', 'S'].includes(a.pos) ? kit.trim : null;
       const spat = look === 3 || look === 6;
       const cx = g.x, cy = g.y;
@@ -16981,6 +17045,18 @@ window.GM = window.GM || {};
             ctx.stroke();
           }
           const gc = ref ? skin : ['QB', 'K', 'P'].includes(a.pos) && ph > 0 ? skin : gloveC || skin;
+          if (who && who.band && H > 14 && (!GM.F.on || !GM.F.on('toyplayers'))) {
+            // A wristband just above the glove.
+            const wbx = ex + (hx - ex) * 0.78, wby = ey + (hy - ey) * 0.78;
+            ctx.strokeStyle = who.band === 'team' ? kit.trim : who.band;
+            ctx.lineWidth = H * 0.05;
+            ctx.lineCap = 'butt';
+            ctx.beginPath();
+            ctx.moveTo(wbx, wby);
+            ctx.lineTo(wbx + (hx - ex) * 0.12, wby + (hy - ey) * 0.12);
+            ctx.stroke();
+            ctx.lineCap = 'round';
+          }
           if (H > 26 && (!GM.F.on || !GM.F.on('toyplayers'))) this.hand(ctx, hx, hy, la, H, gc, !!(gloveC && gc === gloveC), skin);
           else {
             ctx.fillStyle = gc;
@@ -17063,7 +17139,8 @@ window.GM = window.GM || {};
       const realBody = !GM.F.on || !GM.F.on('toyplayers');
       // Real bodies are much thinner from the side (chest to back) than across the shoulders.
       const wide = realBody ? (rm ? 0.74 + (1 - k3) * 0.42 : 0.9) : rm ? 1 + (1 - k3) * 0.32 : 1;
-      const sw = H * (realBody ? (big ? 0.34 : slim ? 0.27 : 0.3) : big ? 0.36 : slim ? (rp ? 0.3 : 0.28) : rp ? 0.33 : 0.31) * wide, ww = H * (realBody ? (big ? 0.19 : slim ? 0.14 : 0.16) : big ? 0.24 : rp ? 0.15 : 0.18) * wide;
+      const bulk = who ? who.bulk : 1;
+      const sw = bulk * H * (realBody ? (big ? 0.34 : slim ? 0.27 : 0.3) : big ? 0.36 : slim ? (rp ? 0.3 : 0.28) : rp ? 0.33 : 0.31) * wide, ww = bulk * H * (realBody ? (big ? 0.19 : slim ? 0.14 : 0.16) : big ? 0.24 : rp ? 0.15 : 0.18) * wide;
       const torsoPath = () => {
         ctx.beginPath();
         ctx.moveTo(-ww / 2, H * 0.02);
@@ -17161,7 +17238,7 @@ window.GM = window.GM || {};
           ctx.fillText(n, 0, -H * 0.13);
           ctx.restore();
           // A towel tucked in the front of the pants.
-          if (fx16 && ['QB', 'RB', 'WR'].includes(a.pos) && ((a.i || 0) + (side === 'home' ? 1 : 0)) % 2 === 0) {
+          if (fx16 && ['QB', 'RB', 'WR', 'TE', 'CB', 'S'].includes(a.pos) && (who ? who.towel : ((a.i || 0) + (side === 'home' ? 1 : 0)) % 2 === 0)) {
             ctx.fillStyle = '#f1f1ee';
             ctx.fillRect(sw * 0.08, -H * 0.01, H * 0.045, H * 0.12);
           }
@@ -17296,6 +17373,38 @@ window.GM = window.GM || {};
         ctx.fill();
         ctx.fillRect(hx, hy - hr * 0.5, hr * 1.2, hr * 0.16);
       } else {
+        if (who && H > 14 && (!GM.F.on || !GM.F.on('toyplayers'))) {
+          // Locs or braids hanging out the back of the helmet, swinging as he runs.
+          if (who.hair) {
+            const backX = fbView ? 0 : -face * hr * 0.55 * k3;
+            const sway2 = running ? Math.sin((rm ? st.ph : st.dist * 3.4) * 2) * hr * 0.25 : 0;
+            const n = who.hair === 1 ? 6 : 4, len = hr * (who.hair === 1 ? 1.9 : 1.3);
+            if (!(fbView && toward)) {
+              ctx.strokeStyle = who.hairCol;
+              ctx.lineWidth = hr * (who.hair === 1 ? 0.24 : 0.17);
+              ctx.lineCap = 'round';
+              for (let j = 0; j < n; j++) {
+                const off = (j - (n - 1) / 2) * hr * (fbView ? 0.28 : 0.12);
+                const sx0 = hx + backX + off, sy0 = hy + hr * 0.2;
+                ctx.beginPath();
+                ctx.moveTo(sx0, sy0);
+                ctx.quadraticCurveTo(sx0 - face * (fbView ? 0 : hr * 0.35) + sway2 * 0.5, sy0 + len * 0.55, sx0 - face * (fbView ? 0 : hr * 0.5) + sway2 + off * 0.3, sy0 + len);
+                ctx.stroke();
+              }
+            }
+          }
+          // A lineman's neck roll sitting on his shoulder pads.
+          if (who.neckRoll) {
+            ctx.fillStyle = kit.trim;
+            ctx.beginPath();
+            ctx.ellipse(hx - (fbView ? 0 : face * hr * 0.2), hy + hr * 1.02, hr * (fbView ? 1.25 : 0.95), hr * 0.32, 0, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = 'rgba(255,255,255,0.18)';
+            ctx.beginPath();
+            ctx.ellipse(hx - (fbView ? 0 : face * hr * 0.2), hy + hr * 0.94, hr * (fbView ? 1.0 : 0.7), hr * 0.12, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
         const hg = ctx.createRadialGradient(hx - hr * 0.35, hy - hr * 0.45, hr * 0.1, hx, hy, hr * 1.1);
         hg.addColorStop(0, 'rgba(255,255,255,0.55)');
         hg.addColorStop(0.22, shell);
@@ -17733,76 +17842,124 @@ window.GM = window.GM || {};
         ctx.globalAlpha = 1;
       }
     }
+    // Lay a crowd texture over a sloped bank of seats in short sections, each mapped on its
+    // own, so the fans keep their shape in perspective (one flat mapping smears them when the
+    // camera looks down the sideline).
+    standsStrips(ctx, P, pat, x0, x1, lo, hi, quad, near) {
+      if (!pat.setTransform) return;
+      const step = near ? 4 : 10;
+      for (let xa = x0; xa < x1; xa += step) {
+        const xb = Math.min(x1, xa + step);
+        const A = P(xa, lo[0], lo[1]), B = P(xb, lo[0], lo[1]), D = P(xa, hi[0], hi[1]);
+        if (A.zc < 1 && B.zc < 1) continue;
+        const f = (xb - xa) / 10;
+        pat.setTransform(new DOMMatrix([(B.x - A.x) / (120 * f), (B.y - A.y) / (120 * f), (D.x - A.x) / 420, (D.y - A.y) / 420, A.x, A.y]));
+        quad([A, B, P(xb, hi[0], hi[1]), D], pat);
+      }
+    }
     crowdPattern(ctx, cols) {
       const mx = this.mix || { empty: 0, away: 0 };
       const up = this.crowdUp || 0;
       const awayCols = this.teams && this.teams.away ? [this.teams.away.c1, this.teams.away.c2] : [];
       const soft = !!this.tvLook;
-      const key = cols.join() + '|' + mx.empty.toFixed(2) + mx.away.toFixed(2) + awayCols.join() + '|' + up + (soft ? 's' : '');
+      const key = cols.join() + '|' + mx.empty.toFixed(2) + mx.away.toFixed(2) + awayCols.join() + '|' + up + (soft ? 's' : '') + (this._crowdFrame || 0);
       this._crowds = this._crowds || {};
       if (key in this._crowds) return this._crowds[key];
       let pat = null;
       try {
-        // Rows of fans: shirts in mostly team colors, faces, the odd empty seat.
+        // Rows of fans: shirts in mostly team colors, faces, the odd empty seat. Each fan is a
+        // little different (size, build, posture), lit from above, sitting in a real seat row.
+        const T = 168;
         const c = document.createElement('canvas');
-        c.width = c.height = 168;
+        c.width = c.height = T;
         const g = c.getContext('2d');
         g.fillStyle = '#151a22';
-        g.fillRect(0, 0, 168, 168);
-        const skins = ['#8d5524', '#c68642', '#e0ac69', '#f1c27d', '#5c3a1e', '#d9a066'];
-        const extra = ['#e8ecf2', '#2b2f36', '#3b5b8a', '#7a7f87', '#a33', '#e9d36a'];
+        g.fillRect(0, 0, T, T);
+        const skins = ['#8d5524', '#c68642', '#e0ac69', '#f1c27d', '#5c3a1e', '#d9a066', '#704524'];
+        const extra = ['#e8ecf2', '#2b2f36', '#3b5b8a', '#7a7f87', '#a33', '#e9d36a', '#4d5b3a', '#6b3f6b'];
+        const seatC = this.teams && this.teams.home ? this.teams.home.c1 : '#2a313c';
         let seed = 7;
         const rnd = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+        const frame = this._crowdFrame || 0;
         for (let row = 0; row < 14; row++) {
           const y = row * 12;
-          g.fillStyle = 'rgba(0,0,0,0.45)';
-          g.fillRect(0, y + 10, 168, 2);
-          for (let x = (row % 2) * 3; x < 168; x += 6) {
+          // The concrete riser and the row of seat backs.
+          g.fillStyle = 'rgba(0,0,0,0.5)';
+          g.fillRect(0, y + 10, T, 2);
+          g.fillStyle = 'rgba(120,128,140,0.18)';
+          g.fillRect(0, y + 11.4, T, 0.6);
+          for (let x = (row % 2) * 3 + rnd() * 0.8; x < T; x += 5.4 + rnd() * 1.4) {
+            const sc = 0.82 + rnd() * 0.36, wide = 0.85 + rnd() * 0.35;
+            const mover = rnd() < 0.08;
+            const dx = mover && frame ? (rnd() < 0.5 ? -0.7 : 0.7) : (rnd(), 0);
             if (rnd() < 0.07 + mx.empty) {
-              // An empty seat.
-              g.fillStyle = '#2a313c';
-              g.fillRect(x, y + 6, 5, 4);
+              // An empty seat: the seat back and its shadow.
+              g.fillStyle = seatC;
+              g.globalAlpha = 0.55;
+              g.fillRect(x, y + 5.5, 4.6, 4.5);
+              g.globalAlpha = 1;
+              g.fillStyle = 'rgba(0,0,0,0.35)';
+              g.fillRect(x, y + 9, 4.6, 1);
               continue;
             }
             const col = awayCols.length && rnd() < mx.away ? awayCols[Math.floor(rnd() * 2)] : rnd() < 0.72 ? cols[Math.floor(rnd() * cols.length)] : extra[Math.floor(rnd() * extra.length)];
+            const fx = x + dx, bw = 4.8 * wide * sc, top = y + 10 - 5.6 * sc - (mover && frame ? 0.6 : 0);
+            // Shoulders and torso: rounded, shaded from the lights above.
             g.fillStyle = col;
             g.beginPath();
-            if (g.roundRect) g.roundRect(x, y + 4.5, 5, 6, 1.5);
-            else g.rect(x, y + 4.5, 5, 6);
+            g.moveTo(fx + 2.5 - bw / 2, y + 10.5);
+            g.lineTo(fx + 2.5 - bw / 2, top + 1.6 * sc);
+            g.quadraticCurveTo(fx + 2.5 - bw / 2, top, fx + 2.5 - bw * 0.15, top);
+            g.lineTo(fx + 2.5 + bw * 0.15, top);
+            g.quadraticCurveTo(fx + 2.5 + bw / 2, top, fx + 2.5 + bw / 2, top + 1.6 * sc);
+            g.lineTo(fx + 2.5 + bw / 2, y + 10.5);
+            g.closePath();
             g.fill();
-            const sk = skins[Math.floor(rnd() * skins.length)];
+            g.fillStyle = 'rgba(255,255,255,0.16)';
+            g.fillRect(fx + 2.5 - bw * 0.35, top + 0.2, bw * 0.7, 0.9);
+            g.fillStyle = 'rgba(0,0,0,0.28)';
+            g.fillRect(fx + 2.5 - bw / 2, top + 3.6 * sc, bw, y + 10.5 - top - 3.6 * sc);
+            // Head, neck shadow, hair or a cap.
+            const sk = skins[Math.floor(rnd() * skins.length)], hr = 1.75 * sc, hxp = fx + 2.5 + (rnd() - 0.5) * 0.6, hyp = top - hr * 0.75;
+            g.fillStyle = 'rgba(0,0,0,0.35)';
+            g.fillRect(hxp - hr * 0.5, top - 0.3, hr, 0.8);
             g.fillStyle = sk;
             g.beginPath();
-            g.arc(x + 2.5, y + 3, 1.8, 0, Math.PI * 2);
+            g.ellipse(hxp, hyp, hr * 0.92, hr, 0, 0, Math.PI * 2);
             g.fill();
-            // Hair or a cap.
-            const hat = rnd();
-            g.fillStyle = hat < 0.12 ? col : hat < 0.6 ? ['#1b1209', '#3a2614', '#6b4423', '#b08850', '#222'][Math.floor(rnd() * 5)] : sk;
+            g.fillStyle = 'rgba(0,0,0,0.22)';
             g.beginPath();
-            g.arc(x + 2.5, y + 2.4, 1.8, Math.PI, 0);
+            g.ellipse(hxp, hyp + hr * 0.35, hr * 0.85, hr * 0.55, 0, 0, Math.PI);
             g.fill();
+            const hat = rnd();
+            g.fillStyle = hat < 0.14 ? col : hat < 0.62 ? ['#1b1209', '#3a2614', '#6b4423', '#b08850', '#222', '#8a8a8a'][Math.floor(rnd() * 6)] : sk;
+            g.beginPath();
+            g.arc(hxp, hyp - hr * 0.25, hr * 0.98, Math.PI, 0);
+            g.fill();
+            if (hat < 0.14) g.fillRect(hxp - hr * (rnd() < 0.5 ? 1.5 : 0.3), hyp - hr * 0.35, hr * 1.8, hr * 0.35);
             // On their feet with their arms up when the place is rocking.
             if (up && rnd() < 0.5) {
               g.strokeStyle = sk;
-              g.lineWidth = 1.1;
+              g.lineWidth = 1.1 * sc;
+              g.lineCap = 'round';
               g.beginPath();
-              g.moveTo(x + 0.6, y + 5.2);
-              g.lineTo(x - 0.4, y + (rnd() < 0.5 ? 0.2 : 1.5));
-              g.moveTo(x + 4.4, y + 5.2);
-              g.lineTo(x + 5.4, y + (rnd() < 0.5 ? 0.2 : 1.5));
+              g.moveTo(fx + 2.5 - bw * 0.42, top + 1);
+              g.lineTo(fx + 2.5 - bw * 0.62, top - (rnd() < 0.5 ? 4.6 : 3) * sc);
+              g.moveTo(fx + 2.5 + bw * 0.42, top + 1);
+              g.lineTo(fx + 2.5 + bw * 0.62, top - (rnd() < 0.5 ? 4.6 : 3) * sc);
               g.stroke();
+            } else if (rnd() < 0.08) {
+              // A hand to the mouth, a phone or a drink.
+              g.fillStyle = rnd() < 0.5 ? '#d8dde3' : sk;
+              g.fillRect(hxp + hr * 0.6, hyp + hr * 0.2, 1.1, 1.6);
             }
             // The odd homemade sign.
             if (rnd() < 0.018) {
               g.fillStyle = rnd() < 0.7 ? '#f4f4f0' : '#ffd60a';
-              g.fillRect(x - 2, y - 2, 9, 5);
+              g.fillRect(fx - 2, y - 2, 9, 5);
               g.fillStyle = rnd() < 0.5 ? cols[0] : '#c8102e';
-              g.fillRect(x - 1, y - 1, 7, 1);
-              g.fillRect(x - 1, y + 1, 5, 1);
-            }
-            if (rnd() < 0.18) {
-              g.fillStyle = rnd() < 0.5 ? col : '#111';
-              g.fillRect(x + 0.6, y + 0.6, 3.8, 1.3);
+              g.fillRect(fx - 1, y - 1, 7, 1);
+              g.fillRect(fx - 1, y + 1, 5, 1);
             }
           }
         }
