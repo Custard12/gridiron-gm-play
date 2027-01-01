@@ -13162,7 +13162,8 @@ window.GM = window.GM || {};
   function pursue(start, target, opts = {}) {
     const react = opts.react ?? 0.15, reach = opts.reach ?? 0.85, off = opts.off || { x: 0, y: 0 }, lag = opts.lag ?? 0.05;
     return (t) => {
-      const k = U.smooth((t - react) / (1 - react)) * reach;
+      // Accelerate off the read, then keep closing at full speed (no easing off untouched).
+      const k = trap(U.clamp((t - react) / (1 - react), 0, 1), 0.25, 0) * reach;
       const tp = target(Math.max(0, t - lag));
       const fade = 1 - U.smooth(t);
       return { x: lerp(start.x, tp.x + off.x * fade, k), y: lerp(start.y, tp.y + off.y * fade, k) };
@@ -13398,6 +13399,11 @@ window.GM = window.GM || {};
       } catch (e) {
         scene.tackle = null;
       }
+      try {
+        this.timeWarp(r, scene);
+      } catch (e) {
+        scene.warp = null;
+      }
       // Players jog from where the last play ended to their spots for this one.
       const prev = this.positionsNow();
       // Whoever went down on the last play gets back up first.
@@ -13494,6 +13500,62 @@ window.GM = window.GM || {};
           res();
         };
       });
+    }
+
+    // The play's keyframes are on a fixed clock, so a short gain left the ball carrier
+    // creeping the last stretch at a fraction of his speed with nobody touching him. Fast-
+    // forward the whole scene through those stretches (everyone together, so catches,
+    // blocks and tackles stay in sync): the carrier keeps running until the tackle.
+    timeWarp(r, scene) {
+      scene.warp = null;
+      const c = scene.carrier;
+      if (!c || !c.fn || scene.custom || scene.pregame || ['sack', 'kneel', 'spike', 'fg', 'xp'].includes(r.kind)) return;
+      const N = 240, h = 1 / N;
+      const t0 = Math.max(scene.handT || 0, scene.tCatch != null ? scene.tCatch : 0, scene.tRet || 0);
+      const tEnd = scene.tackle ? scene.tackle.at : 1;
+      const v = [];
+      for (let i = 0; i <= N; i++) {
+        const t = i * h, a = c.fn(Math.max(0, t - h)), b = c.fn(Math.min(1, t + h));
+        v.push(Math.hypot(b.x - a.x, b.y - a.y) / (2 * h));
+      }
+      let peak = 0;
+      for (let i = Math.ceil(t0 * N); i <= Math.floor(tEnd * N); i++) peak = Math.max(peak, v[i]);
+      if (peak < 10) return;
+      const want = peak * 0.85;
+      // The last moving moment before the play ends without a tackle (he reached his spot).
+      let lastMove = tEnd;
+      if (!scene.tackle) for (let i = N; i > 0; i--) if (v[i] > peak * 0.15) { lastMove = i * h; break; }
+      const raw = v.map((vi, i) => {
+        const t = i * h;
+        if (t < t0 + 0.02) return 1;
+        if (t < Math.min(tEnd, lastMove) - 0.03) return U.clamp(want / Math.max(vi, 1e-3), 1, 4);
+        if (!scene.tackle && t > lastMove + 0.03) return 2.5; // nothing left to watch
+        if (scene.tackle && t > tEnd + 0.2) return 2.2; // the pile has settled
+        return 1;
+      });
+      // Smooth the clock so the speed-up eases in and out.
+      const w = raw.map((_, i) => {
+        let sum = 0, n = 0;
+        for (let j = Math.max(0, i - 8); j <= Math.min(N, i + 8); j++) { sum += raw[j]; n++; }
+        return sum / n;
+      });
+      if (Math.max(...w) < 1.15) return;
+      // Real time needed per scene step is h / w; build the map from real time to scene time.
+      const cum = [0];
+      for (let i = 1; i <= N; i++) cum.push(cum[i - 1] + h / ((w[i - 1] + w[i]) / 2));
+      const total = cum[N];
+      scene.dur *= total;
+      scene.warp = (u) => {
+        const x = u * total;
+        let lo = 0, hi = N;
+        while (hi - lo > 1) {
+          const m = (lo + hi) >> 1;
+          if (cum[m] <= x) lo = m;
+          else hi = m;
+        }
+        const k = (x - cum[lo]) / Math.max(1e-9, cum[hi] - cum[lo]);
+        return U.clamp((lo + k) * h, 0, 1);
+      };
     }
 
     real15() {
@@ -13695,10 +13757,27 @@ window.GM = window.GM || {};
       }
       const tackled = (K === 'run' || K === 'scramble' || K === 'sack' || (K === 'pass' && (r.complete || r.int)) || ((K === 'kickoff' || K === 'punt') && !r.touchback && !r.fairCatch)) && !r.oob;
       if (!tackled) return;
-      const at = K === 'sack' ? 0.6 : 0.86;
+      // Hit him when he actually gets to his spot, not at a fixed moment (a short gain or a
+      // catch near the sideline used to leave him standing, waiting to be tackled).
+      let at = K === 'sack' ? 0.6 : 0.86;
+      if (K !== 'sack') {
+        const t0 = Math.max(scene.handT || 0, scene.tCatch != null ? scene.tCatch : 0);
+        const N = 120, sp = (t) => { const a = c.fn(Math.max(0, t - 0.5 / N)), b = c.fn(Math.min(1, t + 0.5 / N)); return Math.hypot(b.x - a.x, b.y - a.y) * N; };
+        let peak = 0;
+        for (let i = Math.ceil(t0 * N); i <= N; i++) peak = Math.max(peak, sp(i / N));
+        let last = 1;
+        for (let i = N; i > t0 * N; i--) if (sp(i / N) > 1.5) { last = i / N; break; }
+        if (peak > 4) at = U.clamp(last - 0.01, t0 + 0.08, 0.86);
+      }
       const all = scene.all || scene.actors || [];
       const foes = all.filter((a) => a.side !== c.side && a.fn);
       if (!foes.length) return;
+      // Once he's hit, his momentum carries him a little further and then he's down: no
+      // more running on after the tackle.
+      if (K !== 'sack') {
+        const cf0 = c.fn;
+        c.fn = (t) => (t <= at ? cf0(t) : cf0(at + 0.05 * (1 - Math.exp(-(t - at) / 0.05))));
+      }
       const hit = c.fn(at);
       let tk = r.tackler != null ? this.roleOfPid(foes, r.tackler) : null;
       if (K === 'sack') tk = this.roleOfPid(foes, r.sacker) || tk;
@@ -13888,6 +13967,23 @@ window.GM = window.GM || {};
         };
         O.filter((a) => a.pos === 'WR' && a !== carrier).forEach((a) => (a.fn = path([[0, a.x, a.y], [0.4, a.x + dir * 5, a.y], [1, a.x + dir * 6, a.y + (C - a.y) * 0.1]])));
         this.defendCarry(D, carrier.fn, r, def, 0.25);
+        // Receivers go find a defensive back and stay on him (a stalk block), instead of
+        // jogging five yards and then creeping.
+        const dbs = D.filter((d) => ['CB', 'S'].includes(d.pos) && d.fn);
+        const used = new Set();
+        O.filter((a) => a.pos === 'WR' && a !== carrier).forEach((a) => {
+          const p0 = { x: a.x, y: a.y };
+          const db = dbs.filter((d) => !used.has(d)).sort((m, n) => { const pm = m.fn(0.45), pn = n.fn(0.45); return Math.hypot(pm.x - p0.x, pm.y - p0.y) - Math.hypot(pn.x - p0.x, pn.y - p0.y); })[0];
+          if (!db) return;
+          used.add(db);
+          const side = Math.sign(p0.y - C) || 1;
+          a.fn = (t) => {
+            const d = db.fn(Math.max(0, t - 0.03));
+            const tx = d.x - dir * 0.9, ty = d.y + side * 0.3;
+            const k = trap(U.clamp(t / 0.5, 0, 1), 0.3, 0.2);
+            return { x: lerp(p0.x, tx, k), y: lerp(p0.y, ty, k) };
+          };
+        });
         scene.dur = Math.abs(endX - los) > 20 ? 3400 : 2600;
         scene.all = all;
         return scene;
@@ -14309,7 +14405,8 @@ window.GM = window.GM || {};
       else this.preK = 1;
       if (s && this.t < 1 && this.start != null) {
         const t0 = this.t;
-        this.t = U.clamp(((now - this.start) * this.speed) / s.dur, 0, 1);
+        const u = U.clamp(((now - this.start) * this.speed) / s.dur, 0, 1);
+        this.t = s.warp && u < 1 ? s.warp(u) : u;
         if (s.tackle && t0 < s.tackle.at && this.t >= s.tackle.at && GM.Sound && GM.Sound.hit && this.fx()) GM.Sound.hit(s.r && Math.abs(s.r.yards || 0) < 3);
         if (this.t >= 1 && this.done) this.done();
       }
@@ -32547,6 +32644,22 @@ void main(){
   const handler = {
     get(tg, key) {
       if (key === '__real') return tg;
+      // Round limbs: a thick solid stroke (arm, leg, sock, sleeve) gets shaded like a
+      // cylinder: darker at the edges, a soft highlight down the middle.
+      if (key === 'stroke') return tg.tube || (tg.tube = (...a) => {
+        const ctx = tg.ctx, c = tg.sc, lw = ctx.lineWidth;
+        if (!c || a.length || !(lw * tg.sx >= tg.H * 0.035)) return ctx.stroke(...a);
+        ctx.strokeStyle = mix(c, B0, 0.22);
+        ctx.stroke();
+        ctx.lineWidth = lw * 0.62;
+        ctx.strokeStyle = mix(c, W0, 0.03);
+        ctx.stroke();
+        ctx.lineWidth = lw * 0.24;
+        ctx.strokeStyle = mix(c, W0, tg.night ? 0.16 : 0.24);
+        ctx.stroke();
+        ctx.lineWidth = lw;
+        ctx.strokeStyle = tg.sv;
+      });
       const v = tg.ctx[key];
       return typeof v === 'function' ? v.bind(tg.ctx) : v;
     },
@@ -32571,6 +32684,10 @@ void main(){
           return true;
         }
       }
+      if (key === 'strokeStyle') {
+        tg.sc = parse(val);
+        tg.sv = val;
+      }
       // Softer outlines: real people don't have thick cartoon edges.
       if (key === 'strokeStyle' && typeof val === 'string') {
         const m = /^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*([\d.]+)\s*\)$/.exec(val);
@@ -32591,7 +32708,7 @@ void main(){
     const dev = (x, y) => ({ x: T.a * x + T.c * y + T.e, y: T.b * x + T.d * y + T.f });
     // From his upper-left shoulder to his lower-right hip, in screen pixels.
     const p0 = dev(g.x - H * 0.42, g.y - H * 1.02), p1 = dev(g.x + H * 0.42, g.y - H * 0.25);
-    const tg = { ctx, x0: p0.x, y0: p0.y, x1: p1.x, y1: p1.y, cache: new Map(), night: !!(this.game && this.game.night) };
+    const tg = { ctx, x0: p0.x, y0: p0.y, x1: p1.x, y1: p1.y, cache: new Map(), night: !!(this.game && this.game.night), H: Math.hypot(p1.x - p0.x, p1.y - p0.y) / 1.14, sx: Math.hypot(T.a, T.b), sc: parse(ctx.strokeStyle), sv: ctx.strokeStyle };
     return fig0.call(this, new Proxy(tg, handler), P, e, s, t, ...rest);
   };
 
