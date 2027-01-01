@@ -13202,6 +13202,394 @@ window.GM = window.GM || {};
 
 </script>
 <script>
+/* Gridiron GM — game-day drama.
+ *  - Penalties: offsetting fouls, flags that get picked up, the referee's call,
+ *    ejections (two unsportsmanlike fouls, or a flagrant hit), and penalty stats
+ *    for every player in the box score.
+ *  - Injuries: a concussion check in the medical tent after big hits, questionable
+ *    players who get ruled out, players who come back limited, and an injury
+ *    report for the game.
+ *  - Coaching: every head coach has a fourth-down personality, and both sides
+ *    adjust during the game to whatever keeps working against them.
+ *  - Moments: sack celebrations (which can draw a taunting flag).
+ */
+(function (GM) {
+  const U = GM.U, P = GM.P, L = GM.L, F = GM.F;
+  if (!GM.Engine || !GM.Engine.Game) return;
+  const G = GM.Engine.Game.prototype;
+  const other = (s) => (s === 'home' ? 'away' : 'home');
+
+  F.LIST.push({ id: 'gamedrama', group: 'Game day', label: 'Game-day drama', desc: 'Offsetting and picked-up flags, the referee’s call, ejections, penalty stats, concussion checks, players ruled out or limited, coaches with a fourth-down personality, in-game adjustments and sack celebrations.' });
+  const on = () => !F.on || F.on('gamedrama');
+
+  // The same lineup rebuild the engine uses when a player leaves the game.
+  function rebuild(g, side) {
+    const src = g.lu0 && g.lu0[side] ? g.lu0[side] : g.lu[side];
+    const out = {};
+    for (const pos in src) out[pos] = src[pos].filter((x) => !g.outPids.has(x.pid));
+    for (const pos in out) {
+      if (out[pos].length < src[pos].length) {
+        const pool = L.roster(g.tid[side]).filter((x) => !x.injury && !g.outPids.has(x.pid) && !Object.values(out).some((arr) => arr.includes(x)));
+        pool.sort((a, b) => P.ovrAt(b.ratings, pos) - P.ovrAt(a.ratings, pos));
+        const sub = pool.filter((x) => x.pos === pos)[0] || pool[0];
+        if (sub) out[pos].push(sub);
+      }
+    }
+    g.lu[side] = out;
+    g.comp[side] = g.composite(side);
+  }
+  function note(g, text, extra) {
+    (g.pendingNotes = g.pendingNotes || []).push({ ...g.base('note'), note: true, text, ...(extra || {}) });
+  }
+  function log(g, pid, side, status, detail) {
+    g.injLog = g.injLog || [];
+    const e = g.injLog.find((x) => x.pid === pid);
+    if (e) {
+      e.status = status;
+      if (detail) e.detail = detail;
+    } else g.injLog.push({ pid, side, status, detail: detail || '' });
+  }
+  const sideOf = (g, p) => (g.sideOf ? g.sideOf(p) : p.tid === g.tid.home ? 'home' : 'away');
+
+  /* ---------- penalties ---------- */
+  const UNS = /unsportsmanlike|taunting/i;
+  const PERSONAL = /roughness|face mask|defenseless|late hit|lowering the head|roughing the passer|horse collar/i;
+
+  const live0 = G.applyLiveFoul;
+  G.applyLiveFoul = function (r, lf) {
+    if (!on()) return live0.call(this, r, lf);
+    const s0 = lf.snap, o = s0.offense;
+    const valid = this.offense === o && this.phase === 'play' && this.score.home * 1000 + this.score.away === s0.score && !r.turnover;
+    const list = (F.LIVE_FOULS || []).filter((f) => !f.when || f.when(r));
+    if (valid && list.length) {
+      const roll = Math.random();
+      if (roll < 0.05) {
+        // Flags on both sides: the play never happened, replay the down.
+        const offL = list.filter((f) => f.who === 'off' && f.mode !== 'add'), defL = list.filter((f) => f.who === 'def');
+        const offF = offL.length ? U.weighted(offL, (f) => f.w) : { name: 'Offensive holding' };
+        const defF = defL.length ? U.weighted(defL, (f) => f.w) : { name: 'Defensive holding' };
+        const playText = r.text;
+        this.setState(s0);
+        this.clockRunning = false;
+        r.flag = 'Offsetting penalties';
+        r.offsetting = true;
+        r.penAccepted = false;
+        r.endAbs = this.abs(o, this.ball);
+        r.text = `${playText} FLAGS on both teams: ${offF.name} on the offense, ${defF.name} on the defense. Offsetting penalties; replay ${U.ord(this.down)} down.`;
+        r.refCall = `We have fouls on both teams. ${offF.name}, offense. ${defF.name}, defense. The fouls offset. Replay ${U.ord(this.down)} down.`;
+        return;
+      }
+      if (roll < 0.11) {
+        // The officials huddle and wave it off.
+        const f = U.weighted(list, (x) => x.w);
+        r.flag = f.name;
+        r.flagPicked = true;
+        r.penAccepted = false;
+        r.text += ` FLAG: ${f.name}... after the officials talk it over, the flag is picked up. No foul on the play.`;
+        r.refCall = `After discussion, there is no foul on the play. The result of the play stands.`;
+        return;
+      }
+    }
+    return live0.call(this, r, lf);
+  };
+
+  function refCall(g, r) {
+    if (r.refCall || !r.flag || r.kind === 'note') return;
+    const p = r.foulPid != null ? L.p(r.foulPid) : null;
+    const side = p ? sideOf(g, p) : null;
+    let unit = !side ? '' : r.stFlag ? (side === r.side ? 'kicking team' : 'receiving team') : side === r.side ? 'offense' : 'defense';
+    if (!side) {
+      // No single player to name: say which team it's on.
+      const tag = /(?:PENALTY|FLAG): [^,]+, ([A-Z]{2,4})\b/.exec(r.text || '');
+      const s2 = tag ? ['home', 'away'].find((x) => g.team[x].abbr === tag[1]) : null;
+      unit = s2 ? (s2 === r.side ? 'offense' : 'defense') : 'offense';
+    }
+    const num = p ? `number ${p.number}, ` : '';
+    const m = /(\d+) yard/.exec((r.text || '').split(/PENALTY:|FLAG:/).slice(1).join(' '));
+    const yds = m ? +m[1] : null;
+    if (r.penAccepted === false && !r.preSnap) {
+      r.refCall = `${r.flag}, ${num}${unit}. The penalty is declined.`;
+      return;
+    }
+    const spot = g.ball + g.toGo >= 100 ? 'goal' : g.toGo;
+    const res = r.preSnap ? `${yds || 5}-yard penalty. Replay ${U.ord(g.down)} down.` : `${yds ? yds + '-yard penalty' : 'Penalty'}${r.stFlag ? ', enforced at the end of the return' : ''}. ${g.phase === 'play' ? `${U.ord(g.down)} and ${spot}.` : ''}`;
+    r.refCall = `${r.preSnap ? 'Before the snap: ' : ''}${r.flag}, ${num}${unit}. ${res}`.replace(/\s+/g, ' ').trim();
+  }
+
+  function penaltyStats(g, r) {
+    if (!r.flag || r.flagPicked || r.offsetting || r.penAccepted === false || r.foulPid == null || r._penCounted) return;
+    r._penCounted = true;
+    const p = L.p(r.foulPid);
+    if (!p) return;
+    const m = /(\d+) yard/.exec((r.text || '').split(/PENALTY:|FLAG:/).slice(1).join(' '));
+    g.stat(p, 'pen');
+    if (m) g.stat(p, 'penyds', +m[1]);
+    // Ejections: a second unsportsmanlike foul, or a flagrant personal foul.
+    g.pfCount = g.pfCount || {};
+    const side = sideOf(g, p);
+    let why = null;
+    if (UNS.test(r.flag)) {
+      g.pfCount[p.pid] = (g.pfCount[p.pid] || 0) + 1;
+      if (g.pfCount[p.pid] >= 2) why = 'his second unsportsmanlike conduct foul';
+    } else if (PERSONAL.test(r.flag) && U.chance(0.035)) why = 'a flagrant hit';
+    if (why && !g.outPids.has(p.pid)) {
+      g.outPids.add(p.pid);
+      g.ejected = g.ejected || [];
+      g.ejected.push(p.pid);
+      rebuild(g, side);
+      log(g, p.pid, side, 'Ejected', why);
+      note(g, `${p.pos} ${P.name(p)} (${g.team[side].abbr}) has been EJECTED for ${why}.`, { important: 'EJECTED', ejection: true });
+    }
+  }
+
+  /* ---------- injuries ---------- */
+  const inj0 = G.injuryCheck;
+  G.injuryCheck = function (...players) {
+    const n0 = (this.pendingNotes || []).length;
+    const out = inj0.apply(this, players);
+    if (on()) for (const x of (this.pendingNotes || []).slice(n0)) {
+      if (x.injPid == null) continue;
+      const p = L.p(x.injPid);
+      const type = /\(([^)]+)\)|with an? ([a-z ]+)\./i.exec(x.text || '');
+      log(this, x.injPid, x.injSide, x.injMinor ? 'Questionable' : /concussion/i.test(x.text) ? 'Out (concussion)' : 'Out', type ? type[1] || type[2] : p ? '' : '');
+    }
+    return out;
+  };
+
+  const ret0 = G.checkReturns;
+  G.checkReturns = function () {
+    if (on() && this.returns && this.returns.length) {
+      const due = this.returns.filter((x) => this.n >= x.at && !x.decided);
+      for (const x of due) {
+        x.decided = true;
+        if (x.tent) continue;
+        if (U.chance(0.25)) {
+          // He tried to go, but he's done for the day.
+          this.returns = this.returns.filter((y) => y !== x);
+          const p = L.p(x.pid);
+          if (p) {
+            log(this, x.pid, x.side, 'Out', 'ruled out');
+            note(this, `Injury update: ${p.pos} ${P.name(p)} (${this.team[x.side].abbr}) has been ruled out for the rest of the game.`);
+          }
+        }
+      }
+    }
+    const before = new Set(this.outPids);
+    const out = ret0.call(this);
+    if (on()) for (const pid of before) if (!this.outPids.has(pid)) {
+      this.limited = this.limited || new Set();
+      this.limited.add(pid);
+      const e = (this.injLog || []).find((y) => y.pid === pid);
+      if (e) e.status = e.status === 'Concussion check' ? 'Cleared' : 'Returned (limited)';
+    }
+    return out;
+  };
+
+  // Playing hurt: a little less explosive for the rest of the game.
+  const boost0 = G.boost;
+  G.boost = function (p) {
+    const b = boost0.call(this, p);
+    return this.limited && p && this.limited.has(p.pid) && (this.injLog || []).some((e) => e.pid === p.pid && e.status !== 'Cleared') ? b - 0.8 : b;
+  };
+
+  function concussionCheck(g, r) {
+    if (!g.qtrOn || r.note) return;
+    let pid = null, chance = 0;
+    if (r.kind === 'sack') {
+      pid = r.passer;
+      chance = 0.011;
+    } else if (r.kind === 'run' && (r.yards || 0) <= 2) {
+      pid = r.carrier;
+      chance = 0.0035;
+    } else if (r.kind === 'pass' && r.complete) {
+      pid = r.target;
+      chance = 0.003;
+    }
+    if (pid == null || !U.chance(chance)) return;
+    const p = L.p(pid);
+    if (!p || g.outPids.has(pid)) return;
+    const side = sideOf(g, p);
+    g.outPids.add(pid);
+    rebuild(g, side);
+    log(g, pid, side, 'Concussion check', 'big hit');
+    note(g, `${p.pos} ${P.name(p)} (${g.team[side].abbr}) is slow to get up after that hit and heads to the medical tent to be checked for a concussion.`, { injury: true, injPid: pid, injSide: side, injMinor: true });
+    if (U.chance(0.65)) g.returns.push({ pid, side, at: g.n + U.ri(5, 12), tent: true });
+    else {
+      g.injuries.push({ pid, type: 'concussion', games: U.ri(1, 2) });
+      g.tentOut = g.tentOut || [];
+      g.tentOut.push({ pid, side, at: g.n + U.ri(4, 9) });
+    }
+  }
+  function tentResults(g) {
+    if (!g.tentOut || !g.tentOut.length) return;
+    const due = g.tentOut.filter((x) => g.n >= x.at);
+    g.tentOut = g.tentOut.filter((x) => g.n < x.at);
+    for (const x of due) {
+      const p = L.p(x.pid);
+      if (!p) continue;
+      log(g, x.pid, x.side, 'Out (concussion)', 'in the protocol');
+      note(g, `Injury update: ${p.pos} ${P.name(p)} (${g.team[x.side].abbr}) has been diagnosed with a concussion and will not return.`);
+    }
+  }
+
+  /* ---------- sack celebrations ---------- */
+  function sackCelebration(g, r) {
+    if (r.kind !== 'sack' || r.note || !g.tempersOn || r.turnover || r.safety) return;
+    const sacker = r.sacker != null ? L.p(r.sacker) : null;
+    if (!sacker || !U.chance(0.3)) return;
+    r.sackCeleb = true;
+    const moves = ['flexes over the quarterback', 'breaks into his sack dance', 'points to the crowd', 'does the airplane down the line', 'pounds his chest'];
+    if (!g.liveFoul && g.phase === 'play' && g.offense === r.side && U.chance(0.07)) {
+      let yds = 15;
+      if (g.ball + yds >= 100) yds = Math.max(1, Math.floor((100 - g.ball) / 2));
+      g.ball += yds;
+      g.down = 1;
+      g.toGo = Math.min(10, 100 - g.ball);
+      const d = other(r.side);
+      g.ts[d].pen++;
+      g.ts[d].penyds += yds;
+      r.flag = 'Taunting';
+      r.foulPid = sacker.pid;
+      r.penAccepted = true;
+      r.endAbs = g.abs(r.side, g.ball);
+      r.text += ` ${P.short(sacker)} ${U.pick(moves)}... FLAG: Taunting, #${sacker.number} ${P.short(sacker)} (${g.team[d].abbr}). ${yds} yards, automatic first down.`;
+    } else r.text += ` ${P.short(sacker)} ${U.pick(moves)}.`;
+  }
+
+  /* ---------- coaching ---------- */
+  // Each head coach's appetite for fourth downs: -1 (punt it) to +1 (go for it).
+  G.coachAgg = function (side) {
+    this._agg = this._agg || {};
+    if (this._agg[side] != null) return this._agg[side];
+    const t = this.team[side] || {};
+    const st = this.staff && this.staff[side];
+    const styleAgg = st && st.oc && /aggress|vertical|air/i.test(st.oc.style || '') ? 0.25 : 0;
+    const seed = `${t.abbr || side}|${(L.state() && L.state().season) || ''}|${(st && st.hc && st.hc.name) || ''}`;
+    let h = 2166136261;
+    for (let i = 0; i < seed.length; i++) h = Math.imul(h ^ seed.charCodeAt(i), 16777619) >>> 0;
+    this._agg[side] = U.clamp((h % 2001) / 1000 - 1 + styleAgg, -1, 1);
+    return this._agg[side];
+  };
+  const KICKS = new Set(['punt', 'fg', 'fake_punt', 'fake_fg']);
+  const fourth0 = G.fourthDown;
+  G.fourthDown = function () {
+    const call = fourth0.call(this);
+    this._gutsy = false;
+    if (!on()) return call;
+    const o = this.offense, agg = this.coachAgg(o), dif = this.diff(o);
+    const desperate = this.q >= 4 && dif < 0 && this.clock < 360;
+    const goCall = () => (this.toGo <= 2 && U.chance(0.55) ? 'run_inside' : U.chance(0.6) ? 'pass_short' : 'pass_medium');
+    if (agg > 0.3 && KICKS.has(call) && !call.startsWith('fake')) {
+      const canGo = (call === 'punt' && this.toGo <= 2 && this.ball >= 38 && this.ball <= 72) || (call === 'punt' && this.toGo <= 4 && this.ball >= 55) || (call === 'fg' && this.toGo <= 1 && this.ball >= 85);
+      if (canGo && U.chance(agg * 0.85)) {
+        this._gutsy = true;
+        return goCall();
+      }
+    }
+    if (agg < -0.3 && !KICKS.has(call) && !desperate && !(this.q >= 5)) {
+      if (U.chance(-agg * 0.7)) {
+        const fgDist = 117 - this.ball;
+        return fgDist <= this.fgRange(o) ? 'fg' : 'punt';
+      }
+    }
+    return call;
+  };
+
+  // What's working: yards a carry and yards a pass for one side so far today.
+  const rates = (g, side) => {
+    const t = g.ts[side] || {};
+    return { ratt: t.ratt || 0, ypc: t.ratt ? (t.ryds || 0) / t.ratt : 0, att: t.att || 0, ypa: t.att ? (t.pyds || 0) / t.att : 0 };
+  };
+  function adjNote(g, side, key, text) {
+    g.adjSaid = g.adjSaid || {};
+    const k = `${side}|${key}|${g.q <= 2 ? 1 : 2}`;
+    if (g.adjSaid[k]) return;
+    g.adjSaid[k] = true;
+    note(g, `Adjustment: ${text}`, { adjustment: true });
+  }
+  const def0 = G.aiDefense;
+  G.aiDefense = function () {
+    const call = def0.call(this);
+    if (!on() || (this.q >= 4 && this.clock <= 120)) return call;
+    const o = this.offense, d = other(o), x = rates(this, o);
+    if (x.ratt >= 8 && x.ypc >= 5.2 && call !== 'run_stuff' && U.chance(0.35)) {
+      adjNote(this, d, 'run', `the ${this.team[d].name || this.team[d].abbr} are putting an extra defender in the box to slow down the run (${x.ypc.toFixed(1)} yards a carry so far).`);
+      return 'run_stuff';
+    }
+    if (x.att >= 10 && x.ypa >= 8 && !['nickel', 'blitz', 'prevent'].includes(call) && U.chance(0.3)) {
+      adjNote(this, d, 'pass', `the ${this.team[d].name || this.team[d].abbr} are bringing more pressure and an extra defensive back against the passing game.`);
+      return U.chance(0.55) ? 'nickel' : 'blitz';
+    }
+    return call;
+  };
+  const RUNS = new Set(['run_inside', 'run_outside', 'draw']);
+  const PASSES = new Set(['pass_short', 'pass_medium', 'pass_deep', 'screen', 'play_action']);
+  const off0 = G.aiOffense;
+  G.aiOffense = function () {
+    const call = off0.call(this);
+    if (!on() || this.down === 4 || (this.hurry && this.hurry(this.offense))) return call;
+    const o = this.offense, x = rates(this, o), lead = this.diff(o);
+    if (PASSES.has(call) && x.ratt >= 8 && x.ypc >= 5.5 && U.chance(0.2)) {
+      adjNote(this, o, 'run', `the ${this.team[o].name || this.team[o].abbr} keep feeding the run game while it's working.`);
+      return U.chance(0.5) ? 'run_inside' : 'run_outside';
+    }
+    if (RUNS.has(call) && x.ratt >= 10 && x.ypc < 3 && !(this.q >= 4 && lead > 0) && U.chance(0.25)) {
+      adjNote(this, o, 'pass', `the run game is going nowhere, so the ${this.team[o].name || this.team[o].abbr} are putting it in the air.`);
+      return U.chance(0.6) ? 'pass_short' : 'screen';
+    }
+    return call;
+  };
+
+  /* ---------- every play ---------- */
+  const record0 = G.record;
+  G.record = function (r) {
+    if (on() && r && !r.note) {
+      try {
+        if (this._gutsy && r.down === 4 && ['run', 'pass', 'sack', 'scramble'].includes(r.kind)) {
+          r.text = `Gutsy call: the ${this.team[r.side].abbr} go for it on 4th & ${r.toGo}. ${r.text}`;
+          r.gutsy = true;
+        }
+        this._gutsy = false;
+        concussionCheck(this, r);
+        sackCelebration(this, r);
+      } catch (e) {
+        /* drama never breaks the game */
+      }
+    }
+    const out = record0.call(this, r);
+    if (on() && r && !r.note) {
+      try {
+        tentResults(this);
+        penaltyStats(this, r);
+        refCall(this, r);
+      } catch (e) {
+        /* ignore */
+      }
+    }
+    return out;
+  };
+
+  // The injury report rides along with the box score.
+  const box0 = G.boxScore;
+  G.boxScore = function () {
+    const b = box0.call(this);
+    if (!on()) return b;
+    const rep = (this.injLog || []).map((e) => {
+      const p = L.p(e.pid);
+      return p ? { pid: e.pid, side: e.side, name: P.short(p), pos: p.pos, status: e.status, detail: e.detail || '' } : null;
+    }).filter(Boolean);
+    for (const pid of this.ejected || []) {
+      if (rep.some((x) => x.pid === pid)) continue;
+      const p = L.p(pid);
+      if (p) rep.push({ pid, side: sideOf(this, p), name: P.short(p), pos: p.pos, status: 'Ejected', detail: 'fighting' });
+    }
+    if (rep.length) b.injuries = rep;
+    return b;
+  };
+})(window.GM);
+
+</script>
+<script>
 /* Gridiron GM — live field renderer. Turns engine play records into
  * animated 22-player scenes on a canvas. Coordinates are in yards:
  * x runs from -10 (home end line) to 110 (away end line); y from 0 to 53.3.
@@ -13698,6 +14086,162 @@ window.GM = window.GM || {};
     }
 
     // The face in profile behind the cage: brow shadow, eye, nose, lips and chin.
+    // A helmet in profile, drawn like the real thing: a dome that runs forward to a brow,
+    // the face set back inside the opening, a jaw flap around the cheek, the team logo on
+    // the side (inside the shell, not pasted over it), a top stripe, and a wire facemask
+    // with bars that catch the light and cast a little shadow.
+    helmetSide(ctx, hx, hy, hr, o) {
+      const X = (x) => hx + x * hr, Y = (y) => hy + y * hr;
+      const shellPath = () => {
+        ctx.beginPath();
+        ctx.moveTo(X(-0.92), Y(0.5));
+        ctx.bezierCurveTo(X(-1.14), Y(0.02), X(-0.96), Y(-0.86), X(-0.14), Y(-1.0));
+        ctx.bezierCurveTo(X(0.56), Y(-1.08), X(1.03), Y(-0.62), X(1.0), Y(-0.2));
+        ctx.lineTo(X(0.9), Y(-0.11));
+        ctx.quadraticCurveTo(X(0.6), Y(-0.12), X(0.52), Y(0.05));
+        ctx.lineTo(X(0.5), Y(0.4));
+        ctx.quadraticCurveTo(X(0.62), Y(0.56), X(0.8), Y(0.8));
+        ctx.quadraticCurveTo(X(0.45), Y(0.93), X(0.1), Y(0.83));
+        ctx.quadraticCurveTo(X(-0.35), Y(0.71), X(-0.62), Y(0.73));
+        ctx.quadraticCurveTo(X(-0.86), Y(0.71), X(-0.92), Y(0.5));
+        ctx.closePath();
+      };
+      // The face, set back in the opening (the shell covers its back half).
+      if (o.rp) {
+        ctx.fillStyle = o.skin;
+        ctx.beginPath();
+        ctx.ellipse(X(0.72), Y(0.24), hr * 0.32, hr * 0.5, 0, 0, Math.PI * 2);
+        ctx.fill();
+        if (hr > 4.5) this.faceSide(ctx, hx - hr * 0.04, hy, hr, o.skin, o.look);
+        // Shadow under the brow of the helmet.
+        ctx.fillStyle = 'rgba(0,0,0,0.38)';
+        ctx.beginPath();
+        ctx.ellipse(X(0.78), Y(-0.06), hr * 0.3, hr * 0.12, 0.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // The shell: lit from above, darker toward the jaw.
+      shellPath();
+      const g = ctx.createRadialGradient(X(-0.25), Y(-0.55), hr * 0.08, X(0), Y(0.1), hr * 1.25);
+      g.addColorStop(0, 'rgba(255,255,255,0.6)');
+      g.addColorStop(0.2, o.shell);
+      g.addColorStop(1, o.shell);
+      ctx.fillStyle = g;
+      ctx.fill();
+      ctx.save();
+      shellPath();
+      ctx.clip();
+      // Center stripe over the top.
+      ctx.strokeStyle = o.stripe;
+      ctx.lineWidth = hr * 0.2;
+      ctx.beginPath();
+      ctx.ellipse(X(0.02), Y(0.05), hr * 1.02, hr * 1.06, 0, -Math.PI * 0.98, -Math.PI * 0.14);
+      ctx.stroke();
+      // Logo on the side.
+      if (o.logo) {
+        const ls = hr * 0.98;
+        ctx.drawImage(o.logo, X(-0.14) - ls / 2, Y(0.02) - ls / 2, ls, ls);
+      } else {
+        ctx.fillStyle = o.mark;
+        ctx.beginPath();
+        ctx.arc(X(-0.12), Y(0.05), hr * 0.26, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Shade toward the bottom and the back, a rim of light on the back edge.
+      const sh = ctx.createLinearGradient(0, Y(-0.2), 0, Y(0.9));
+      sh.addColorStop(0, 'rgba(0,0,0,0)');
+      sh.addColorStop(1, 'rgba(0,0,0,0.38)');
+      ctx.fillStyle = sh;
+      ctx.fillRect(X(-1.2), Y(-0.2), hr * 2.4, hr * 1.2);
+      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+      ctx.lineWidth = hr * 0.08;
+      ctx.beginPath();
+      ctx.ellipse(X(0.05), Y(0.02), hr * 1.0, hr * 0.98, 0, Math.PI * 0.62, Math.PI * 1.1);
+      ctx.stroke();
+      // The jaw flap's seam.
+      ctx.strokeStyle = 'rgba(0,0,0,0.28)';
+      ctx.lineWidth = Math.max(0.5, hr * 0.05);
+      ctx.beginPath();
+      ctx.moveTo(X(0.5), Y(0.38));
+      ctx.quadraticCurveTo(X(0.22), Y(0.46), X(0.06), Y(0.82));
+      ctx.stroke();
+      ctx.restore();
+      // Gloss: a long streak and a hot spot.
+      ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+      ctx.lineWidth = hr * 0.06;
+      ctx.beginPath();
+      ctx.ellipse(X(0.0), Y(-0.08), hr * 0.8, hr * 0.7, 0, -Math.PI * 0.86, -Math.PI * 0.58);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.4)';
+      ctx.beginPath();
+      ctx.ellipse(X(0.28), Y(-0.66), hr * 0.13, hr * 0.06, -0.35, 0, Math.PI * 2);
+      ctx.fill();
+      shellPath();
+      ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+      ctx.lineWidth = Math.max(0.6, hr * 0.06);
+      ctx.stroke();
+      // Back bumper.
+      ctx.fillStyle = '#16181c';
+      ctx.beginPath();
+      ctx.ellipse(X(-0.84), Y(0.58), hr * 0.2, hr * 0.1, -0.7, 0, Math.PI * 2);
+      ctx.fill();
+      if (o.visor) {
+        ctx.fillStyle = o.look === 2 ? 'rgba(18,20,28,0.88)' : 'rgba(120,180,255,0.5)';
+        ctx.beginPath();
+        ctx.moveTo(X(0.56), Y(-0.08));
+        ctx.quadraticCurveTo(X(0.9), Y(-0.14), X(1.08), Y(-0.06));
+        ctx.lineTo(X(1.08), Y(0.16));
+        ctx.quadraticCurveTo(X(0.8), Y(0.14), X(0.54), Y(0.2));
+        ctx.closePath();
+        ctx.fill();
+      }
+      // Facemask: a shadow pass, then the bars.
+      const cage = (dx, dy) => {
+        ctx.beginPath();
+        ctx.moveTo(X(0.84 + dx), Y(-0.11 + dy));
+        ctx.quadraticCurveTo(X(1.05 + dx), Y(-0.1 + dy), X(1.2 + dx), Y(-0.03 + dy));
+        ctx.quadraticCurveTo(X(1.33 + dx), Y(0.34 + dy), X(1.1 + dx), Y(0.72 + dy));
+        ctx.quadraticCurveTo(X(0.86 + dx), Y(0.78 + dy), X(0.66 + dx), Y(0.7 + dy));
+        ctx.moveTo(X(0.56 + dx), Y(0.27 + dy));
+        ctx.quadraticCurveTo(X(0.95 + dx), Y(0.24 + dy), X(1.27 + dx), Y(0.3 + dy));
+        ctx.moveTo(X(0.82 + dx), Y(-0.1 + dy));
+        ctx.quadraticCurveTo(X(0.6 + dx), Y(0.3 + dy), X(0.66 + dx), Y(0.7 + dy));
+        if (o.rp) {
+          ctx.moveTo(X(1.0 + dx), Y(-0.08 + dy));
+          ctx.quadraticCurveTo(X(1.04 + dx), Y(0.3 + dy), X(0.96 + dx), Y(0.74 + dy));
+          if (o.big) {
+            ctx.moveTo(X(0.62 + dx), Y(0.5 + dy));
+            ctx.quadraticCurveTo(X(0.9 + dx), Y(0.5 + dy), X(1.2 + dx), Y(0.53 + dy));
+          }
+        }
+      };
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+      ctx.lineWidth = Math.max(0.7, hr * 0.1);
+      cage(-0.02, 0.04);
+      ctx.stroke();
+      ctx.strokeStyle = o.cage || '#c9ccd1';
+      ctx.lineWidth = Math.max(0.6, hr * 0.085);
+      cage(0, 0);
+      ctx.stroke();
+      if (hr > 6) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+        ctx.lineWidth = Math.max(0.4, hr * 0.03);
+        cage(-0.01, -0.02);
+        ctx.stroke();
+      }
+      // Chin strap and cup.
+      ctx.strokeStyle = 'rgba(235,235,235,0.9)';
+      ctx.lineWidth = Math.max(0.5, hr * 0.06);
+      ctx.beginPath();
+      ctx.moveTo(X(0.18), Y(0.48));
+      ctx.quadraticCurveTo(X(0.45), Y(0.62), X(0.68), Y(0.84));
+      ctx.stroke();
+      ctx.fillStyle = '#eeeeee';
+      ctx.beginPath();
+      ctx.ellipse(X(0.76), Y(0.86), hr * 0.13, hr * 0.08, 0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.lineCap = 'butt';
+    }
     faceSide(ctx, hx, hy, hr, skin, look) {
       const fx = hx + hr * 0.78;
       ctx.fillStyle = skin;
@@ -17492,6 +18036,12 @@ window.GM = window.GM || {};
             ctx.fill();
           }
         }
+        const sideHelmet = detail && !fbView && realBody;
+        if (sideHelmet) {
+          const lgT = this.teams && this.teams[a.side];
+          const lgI = lgT && GM.Logos && GM.Logos.image(lgT, false);
+          this.helmetSide(ctx, hx, hy, hr, { shell, stripe: kit.jersey === shell ? kit.trim : kit.jersey, logo: lgI && GM.Logos.ready(lgI) ? lgI : null, mark: kit.number, skin, look, rp, visor, big, cage: who && who.cage });
+        } else {
         const hg = ctx.createRadialGradient(hx - hr * 0.35, hy - hr * 0.45, hr * 0.1, hx, hy, hr * 1.1);
         hg.addColorStop(0, 'rgba(255,255,255,0.55)');
         hg.addColorStop(0.22, shell);
@@ -17504,7 +18054,10 @@ window.GM = window.GM || {};
         ctx.beginPath();
         ctx.ellipse(hx, hy + hr * 0.35, hr * 1.02, hr * 0.55, 0, 0, Math.PI);
         ctx.fill();
-        if (detail && fbView) {
+        }
+        if (sideHelmet) {
+          /* drawn above */
+        } else if (detail && fbView) {
           // Straight on: a center stripe; from the front, the face and the cage.
           ctx.strokeStyle = kit.jersey === shell ? kit.trim : kit.jersey;
           ctx.lineWidth = hr * 0.2;
@@ -17547,8 +18100,17 @@ window.GM = window.GM || {};
               ctx.fillStyle = look === 2 ? 'rgba(18,20,28,0.9)' : 'rgba(120,180,255,0.55)';
               ctx.fillRect(hx - hr * 0.48, hy - hr * 0.12, hr * 0.96, hr * 0.28);
             }
+            // Thin bars with a shadow under them, so the face shows through.
+            ctx.strokeStyle = 'rgba(0,0,0,0.3)';
+            ctx.lineWidth = Math.max(0.7, hr * 0.09);
+            ctx.beginPath();
+            for (const yy of [-0.12, 0.28, 0.64]) {
+              ctx.moveTo(hx - hr * 0.6, hy + hr * (yy + 0.035));
+              ctx.lineTo(hx + hr * 0.6, hy + hr * (yy + 0.035));
+            }
+            ctx.stroke();
             ctx.strokeStyle = '#c9ccd1';
-            ctx.lineWidth = Math.max(0.7, hr * 0.1);
+            ctx.lineWidth = Math.max(0.6, hr * 0.07);
             ctx.beginPath();
             for (const yy of [-0.12, 0.28, 0.64]) {
               ctx.moveTo(hx - hr * 0.6, hy + hr * yy);
@@ -23797,6 +24359,10 @@ void main(){
       h += tbl(side, 'Defense', (r) => r.tck || r.sacks || r.defint || r.pd, [['Tck', 'tck'], ['Sk', 'sacks'], ['Int', 'defint'], ['PD', 'pd'], ['FF', 'ff']]);
       h += tbl(side, 'Kicking', (r) => r.fga || r.xpa || r.pnt, [['FG', (r) => `${r.fgm || 0}/${r.fga || 0}`], ['XP', (r) => `${r.xpm || 0}/${r.xpa || 0}`], ['Punts', 'pnt'], ['Avg', (r) => (r.pnt ? (r.pntyds / r.pnt).toFixed(1) : '—')]]);
       h += tbl(side, 'Returns', (r) => r.kr, [['Ret', 'kr'], ['Yds', 'kryds'], ['TD', 'krtd']]);
+      b.players[side].sort(by('penyds'));
+      h += tbl(side, 'Penalties', (r) => r.pen, [['Flags', 'pen'], ['Yds', 'penyds']]);
+      const inj = (b.injuries || []).filter((x) => x.side === side);
+      if (inj.length) h += `<h3 style="margin:12px 0 6px">Injury report</h3><div class="tbl-wrap"><table><tbody>${inj.map((x) => `<tr><td><button class="link" data-act="player" data-pid="${x.pid}">${esc(x.name)}</button> <span class="muted small">${x.pos}</span></td><td><span class="tag ${/^(Out|Ejected)/.test(x.status) ? 'l' : /Cleared/.test(x.status) ? 'w' : ''}">${esc(x.status)}</span></td><td class="muted small" style="white-space:normal">${esc(x.detail || '')}</td></tr>`).join('')}</tbody></table></div>`;
       return h;
     };
     const qrow = (t, side, total) => `<tr><td>${badge(t)} ${esc(t.abbr)}</td>${b.qs[side].map((q) => `<td class="num">${q}</td>`).join('')}<td class="num"><b>${total}</b></td></tr>`;
@@ -33613,6 +34179,106 @@ void main(){
 
 </script>
 <script>
+/* Gridiron GM — game-day drama on screen: the referee's announcement, the red challenge
+ * flag and the replay booth, the medical tent, ejections, coaching adjustments, gutsy
+ * fourth-down calls and sack celebrations. */
+(function (GM) {
+  const UI = GM.UI, F = GM.F, U = GM.U;
+  if (!UI || !UI.ext) return;
+  const X = UI.ext;
+  const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  const on = () => !F.on || F.on('gamedrama');
+  const anim = (lv) => lv && lv.anim && !lv.fast && !lv.dead && lv.field;
+  const wrap = (name, fn) => {
+    const prev = X[name];
+    X[name] = (...a) => (prev ? prev(...a) : '') + fn(...a);
+  };
+  function gfx(lv, cls, html, ms) {
+    if (!anim(lv)) return;
+    const w = document.querySelector('#fieldWrap');
+    if (!w) return;
+    w.querySelectorAll('.' + cls.split(' ')[0]).forEach((e) => e.remove());
+    const el = document.createElement('div');
+    el.className = `gfx ${cls}`;
+    el.innerHTML = html;
+    w.appendChild(el);
+    setTimeout(() => el.remove(), ms / Math.max(0.5, Math.min(2, lv.speed || 1)));
+  }
+  // Notes that arrive together with a play wait their turn instead of stacking up.
+  function queue(lv, cls, html, ms) {
+    lv._dq = lv._dq || [];
+    lv._dq.push([cls, html, ms]);
+    if (lv._dqBusy) return;
+    const next = () => {
+      const x = lv._dq.shift();
+      if (!x || lv.dead) {
+        lv._dqBusy = false;
+        return;
+      }
+      lv._dqBusy = true;
+      gfx(lv, ...x);
+      setTimeout(next, (x[2] + 250) / Math.max(0.5, Math.min(2, lv.speed || 1)));
+    };
+    next();
+  }
+
+  wrap('afterPlayExtra', (lv, r, quiet) => {
+    if (!r || !on()) return '';
+    const g = lv.game;
+    // The referee's call, under the play result.
+    if (r.refCall && !quiet) {
+      const lp = document.querySelector('#lastPlay');
+      if (lp && !lp.querySelector('.refcall')) lp.insertAdjacentHTML('beforeend', `<div class="refcall">🦓 <b>Referee:</b> “${esc(r.refCall)}”</div>`);
+    }
+    if (!anim(lv)) return '';
+    if (r.refCall && !r.note) {
+      const yellow = !r.flagPicked && !r.offsetting;
+      queue(lv, `gfx-ref${yellow ? '' : ' picked'}`, `<div class="ref-t">${r.flagPicked ? 'Flag picked up' : r.offsetting ? 'Offsetting penalties' : 'Flag on the play'}</div><div class="ref-b">${esc(r.refCall)}</div>`, 4200);
+    }
+    if (r.gutsy) queue(lv, 'gfx-hurry', `🎲 GOING FOR IT ON 4TH & ${r.toGo}`, 2600);
+    if (r.sackCeleb && !r.flag) queue(lv, 'gfx-hurry', '💪 SACK CELEBRATION', 2000);
+    if (r.note) {
+      const t = r.text || '';
+      if (r.kind === 'review' || r.reviewType) {
+        const who = r.reviewBy ? `${esc(g.team[r.reviewBy].abbr)} throws the red flag` : 'Booth review';
+        queue(lv, 'gfx-card gfx-chal', `<div class="chal-flag">🚩</div><div class="t">${who}</div><div class="h">${r.overturned ? 'OVERTURNED' : 'THE RULING STANDS'}</div><div class="small" style="opacity:.8;margin-top:4px">${esc(t.replace(/^[^.]*\.\s*/, ''))}</div>`, 4200);
+      } else if (r.ejection) {
+        queue(lv, 'gfx-card gfx-eject', `<div class="t">Ejection</div><div class="h">${esc(t)}</div>`, 3800);
+      } else if (r.adjustment) {
+        queue(lv, 'gfx-third', `<b>🧠 Adjustment</b><br>${esc(t.replace(/^Adjustment:\s*/, ''))}`, 4200);
+      } else if (/medical tent/i.test(t)) {
+        queue(lv, 'gfx-third gfx-tent', `<b>⛺ Medical tent</b><br>${esc(t)}`, 4200);
+      } else if (/Injury update|ruled out|will not return/i.test(t)) {
+        queue(lv, 'gfx-third gfx-tent', `<b>🏥 Injury update</b><br>${esc(t.replace(/^Injury update:\s*/, ''))}`, 4000);
+      } else if (/returned to the game/i.test(t)) {
+        queue(lv, 'gfx-third', `<b>✅ Back in</b><br>${esc(t)}`, 2600);
+      } else if (r.weatherChange) {
+        queue(lv, 'gfx-card', `<div class="t">Weather update</div><div class="h">${esc(t)}</div>`, 3800);
+      }
+    }
+    return '';
+  });
+
+  const css = document.createElement('style');
+  css.textContent = `
+  .refcall { margin-top: 4px; font-size: 0.8rem; opacity: 0.85; }
+  .gfx-ref { left: 50%; bottom: 12px; transform: translateX(-50%); max-width: 92%; display: flex; flex-direction: column; align-items: stretch; border-radius: 8px; overflow: hidden; box-shadow: 0 8px 22px rgba(0,0,0,.45); animation: refIn .35s ease; text-align: center; }
+  .gfx-ref .ref-t { background: #ffd60a; color: #111; font-weight: 800; font-size: .72rem; letter-spacing: .12em; text-transform: uppercase; padding: 4px 12px; }
+  .gfx-ref.picked .ref-t { background: #e5e7eb; }
+  .gfx-ref .ref-b { background: rgba(8,12,22,.92); padding: 7px 14px; font-size: .85rem; line-height: 1.3; }
+  @keyframes refIn { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translateX(-50%); } }
+  .gfx-chal { border-color: #c8102e; }
+  .gfx-chal .chal-flag { font-size: 2.1rem; line-height: 1; animation: chalThrow .6s cubic-bezier(.2,.8,.3,1.2); }
+  @keyframes chalThrow { from { transform: translate(-60px, 30px) rotate(-70deg); opacity: 0; } to { transform: none; opacity: 1; } }
+  .gfx-eject { border-color: #c8102e; }
+  .gfx-eject .t { color: #ff4d4d; }
+  .gfx-tent { border-left-color: #ef4444; }
+  `;
+  document.head.appendChild(css);
+})(window.GM);
+
+</script>
+<script>
 /* Gridiron GM — the realistic look for live games (the default; toy players
  * are a switch in Settings). Every player is lit like he is under stadium
  * lights or the sun: a highlight on the lit side, shade on the far side,
@@ -34941,6 +35607,9 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     'twominute', 'hailmary', 'conditions', 'lighting', 'animation', 'graphics', 'celebrations', 'injuryscenes', 'catchfx',
     'field3d', 'realplayers', 'realmotion', 'realfield', 'realistic', 'stadiumfx', 'tvbug', 'tvlook', 'radio',
     'maddenview', 'toyplayers', 'retrobowl', 'realteams',
+    // Back on: in-game injuries and returns, halftime and drive-to-drive adjustments, challenges and
+    // booth review, weather that changes mid-game, celebrations and scuffles, disguised coverages.
+    'questionable', 'halftime', 'adjust', 'challenges4', 'weathershift', 'tempers', 'disguise', 'returnblocks', 'gamedrama',
     // Team building
     'coaches', 'negotiation', 'aiTrades', 'scouting', 'traits', 'records', 'development', 'extensions', 'injuredreserve',
     'practicesquad', 'smartai', 'tradeblock', 'maddenratings', 'draftday', 'capgrowth',
@@ -34966,6 +35635,11 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
       for (const f of F.LIST) s.settings.features[f.id] = true;
       s.settings.coreGame = 1;
       s.settings.preset = 'core';
+    }
+    // Game-day drama: switches that came back into the core game start on in older leagues too.
+    if (!s.settings.drama19) {
+      for (const id of ['questionable', 'halftime', 'adjust', 'challenges4', 'weathershift', 'tempers', 'disguise', 'returnblocks', 'gamedrama']) s.settings.features[id] = true;
+      s.settings.drama19 = 1;
     }
     // The realistic look is the default: real-looking players instead of toys (toys stay in Settings).
     if (!s.settings.realLook) {
