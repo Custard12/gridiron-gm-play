@@ -13125,8 +13125,23 @@ window.GM = window.GM || {};
   const W = 53.3;
   const lerp = U.lerp;
 
-  // Piecewise-linear path through [t, x, y] keyframes with eased segments.
+  // Piecewise-linear path through [t, x, y] keyframes. A player only speeds up when he
+  // starts from a standstill and only slows down when he actually stops (tackled, set,
+  // or at his spot); through the waypoints in between he keeps running at full speed.
+  const trap = (k, a, d) => {
+    const V = 1 / (1 - (a + d) / 2);
+    if (a > 0 && k < a) return (V * k * k) / (2 * a);
+    if (k <= 1 - d) return V * (a / 2 + (k - a));
+    const u = k - (1 - d);
+    return V * (a / 2 + (1 - d - a) + u - (u * u) / (2 * d));
+  };
   function path(frames) {
+    const moves = (i) => i >= 1 && i < frames.length && (frames[i][1] !== frames[i - 1][1] || frames[i][2] !== frames[i - 1][2]) && frames[i][0] > frames[i - 1][0];
+    const ease = frames.map((f, i) => {
+      if (i === 0) return null;
+      const from = moves(i - 1) ? 0 : 0.3, to = moves(i + 1) ? 0 : 0.22;
+      return [from, to];
+    });
     return (t) => {
       if (t <= frames[0][0]) return { x: frames[0][1], y: frames[0][2] };
       for (let i = 1; i < frames.length; i++) {
@@ -13134,7 +13149,7 @@ window.GM = window.GM || {};
         const [t0, x0, y0] = frames[i - 1];
         if (t <= t1) {
           const k = t1 === t0 ? 1 : (t - t0) / (t1 - t0);
-          const e = frames[i][3] === 'lin' ? k : U.smooth(k);
+          const e = frames[i][3] === 'lin' ? k : trap(k, ease[i][0], ease[i][1]);
           return { x: lerp(x0, x1, e), y: lerp(y0, y1, e) };
         }
       }
@@ -16007,7 +16022,10 @@ window.GM = window.GM || {};
       }
       if (rm && s && s.sackerA === a && t > 0.12 && t < 0.3) lean = 0.55;
       const leanX = lean * k3;
-      const sw0 = H * (big ? 0.36 : slim ? 0.3 : 0.33) * (1 + (1 - k3) * 0.32);
+      const sw0 = !GM.F.on || GM.F.on('toyplayers')
+        ? H * (big ? 0.36 : slim ? 0.3 : 0.33) * (1 + (1 - k3) * 0.32)
+        // Realistic bodies: the arms hang from the new, slimmer shoulders.
+        : H * (big ? 0.335 : slim ? 0.27 : 0.3) * (0.74 + (1 - k3) * 0.42) * 0.92;
       const L1 = 0.25 * H, L2 = 0.245 * H;
       const leg = (ph, far) => {
         const phase = ph0 + (ph > 0 ? Math.PI : 0);
@@ -16322,23 +16340,24 @@ window.GM = window.GM || {};
           const mxa = sx + (ex - sx) * 0.42, mya = sy + (ey - sy) * 0.42;
           // Outline, then a muscled upper arm, a thinner forearm, tape and a glove.
           ctx.strokeStyle = 'rgba(0,0,0,0.38)';
-          ctx.lineWidth = H * 0.098;
+          const armK = GM.F.on && !GM.F.on('toyplayers') ? 0.8 : 1;
+          ctx.lineWidth = H * 0.098 * armK;
           ctx.beginPath();
           ctx.moveTo(mxa, mya);
           ctx.lineTo(ex, ey);
           ctx.stroke();
-          ctx.lineWidth = H * 0.078;
+          ctx.lineWidth = H * 0.078 * armK;
           ctx.beginPath();
           ctx.moveTo(ex, ey);
           ctx.lineTo(hx, hy);
           ctx.stroke();
           ctx.strokeStyle = sleeve || skin;
-          ctx.lineWidth = H * (big ? 0.09 : 0.084);
+          ctx.lineWidth = H * (big ? 0.09 : 0.084) * (GM.F.on && !GM.F.on('toyplayers') ? 0.8 : 1);
           ctx.beginPath();
           ctx.moveTo(mxa, mya);
           ctx.lineTo(ex, ey);
           ctx.stroke();
-          ctx.lineWidth = H * (big ? 0.07 : 0.064);
+          ctx.lineWidth = H * (big ? 0.07 : 0.064) * (GM.F.on && !GM.F.on('toyplayers') ? 0.8 : 1);
           ctx.beginPath();
           ctx.moveTo(ex, ey);
           ctx.lineTo(hx, hy);
@@ -16358,20 +16377,20 @@ window.GM = window.GM || {};
             ctx.fill();
           }
           ctx.strokeStyle = '#f2f2ee';
-          ctx.lineWidth = H * 0.066;
+          ctx.lineWidth = H * (GM.F.on && !GM.F.on('toyplayers') ? 0.05 : 0.066);
           ctx.beginPath();
           ctx.moveTo(ex + (hx - ex) * 0.72, ey + (hy - ey) * 0.72);
           ctx.lineTo(ex + (hx - ex) * 0.9, ey + (hy - ey) * 0.9);
           ctx.stroke();
           // Short sleeve over the pads.
           ctx.strokeStyle = 'rgba(0,0,0,0.38)';
-          ctx.lineWidth = H * 0.118;
+          ctx.lineWidth = H * (GM.F.on && !GM.F.on('toyplayers') ? 0.092 : 0.118);
           ctx.beginPath();
           ctx.moveTo(sx, sy);
           ctx.lineTo(mxa, mya);
           ctx.stroke();
           ctx.strokeStyle = bare ? '#2b2f37' : kit.jersey;
-          ctx.lineWidth = H * 0.104;
+          ctx.lineWidth = H * (GM.F.on && !GM.F.on('toyplayers') ? 0.082 : 0.104);
           ctx.stroke();
           if (!bare) {
             ctx.strokeStyle = kit.trim;
@@ -16456,16 +16475,27 @@ window.GM = window.GM || {};
       ctx.save();
       ctx.translate(0, hipY);
       ctx.rotate(leanX);
-      const wide = rm ? 1 + (1 - k3) * 0.32 : 1;
-      const sw = H * (big ? 0.36 : slim ? (rp ? 0.3 : 0.28) : rp ? 0.33 : 0.31) * wide, ww = H * (big ? 0.24 : rp ? 0.15 : 0.18) * wide;
+      const realBody = !GM.F.on || !GM.F.on('toyplayers');
+      // Real bodies are much thinner from the side (chest to back) than across the shoulders.
+      const wide = realBody ? (rm ? 0.74 + (1 - k3) * 0.42 : 0.9) : rm ? 1 + (1 - k3) * 0.32 : 1;
+      const sw = H * (realBody ? (big ? 0.335 : slim ? 0.27 : 0.3) : big ? 0.36 : slim ? (rp ? 0.3 : 0.28) : rp ? 0.33 : 0.31) * wide, ww = H * (realBody ? (big ? 0.22 : slim ? 0.14 : 0.16) : big ? 0.24 : rp ? 0.15 : 0.18) * wide;
       ctx.beginPath();
       ctx.moveTo(-ww / 2, H * 0.02);
       ctx.lineTo(ww / 2, H * 0.02);
-      ctx.quadraticCurveTo(sw * 0.48, -H * 0.12, sw / 2, -H * 0.24);
-      ctx.quadraticCurveTo(sw / 2, -H * 0.31, sw * 0.18, -H * 0.31);
-      ctx.lineTo(-sw * 0.18, -H * 0.31);
-      ctx.quadraticCurveTo(-sw / 2, -H * 0.31, -sw / 2, -H * 0.24);
-      ctx.quadraticCurveTo(-sw * 0.48, -H * 0.12, -ww / 2, H * 0.02);
+      if (realBody) {
+        // An athlete's V: narrow waist, lats flaring up to rounded shoulder pads, sloped traps.
+        ctx.bezierCurveTo(ww * 0.62, -H * 0.07, sw * 0.42, -H * 0.13, sw * 0.46, -H * 0.2);
+        ctx.bezierCurveTo(sw * 0.53, -H * 0.255, sw * 0.46, -H * 0.325, sw * 0.27, -H * 0.322);
+        ctx.quadraticCurveTo(0, -H * 0.352, -sw * 0.27, -H * 0.322);
+        ctx.bezierCurveTo(-sw * 0.46, -H * 0.325, -sw * 0.53, -H * 0.255, -sw * 0.46, -H * 0.2);
+        ctx.bezierCurveTo(-sw * 0.42, -H * 0.13, -ww * 0.62, -H * 0.07, -ww / 2, H * 0.02);
+      } else {
+        ctx.quadraticCurveTo(sw * 0.48, -H * 0.12, sw / 2, -H * 0.24);
+        ctx.quadraticCurveTo(sw / 2, -H * 0.31, sw * 0.18, -H * 0.31);
+        ctx.lineTo(-sw * 0.18, -H * 0.31);
+        ctx.quadraticCurveTo(-sw / 2, -H * 0.31, -sw / 2, -H * 0.24);
+        ctx.quadraticCurveTo(-sw * 0.48, -H * 0.12, -ww / 2, H * 0.02);
+      }
       ctx.closePath();
       if (ref && e.trainer) {
         ctx.fillStyle = e.polo || '#d6d9de';
@@ -32518,6 +32548,12 @@ void main(){
           ctx.fillStyle = gr;
           return true;
         }
+      }
+      // Softer outlines: real people don't have thick cartoon edges.
+      if (key === 'strokeStyle' && typeof val === 'string') {
+        const m = /^rgba\(\s*0\s*,\s*0\s*,\s*0\s*,\s*([\d.]+)\s*\)$/.exec(val);
+        if (m && +m[1] >= 0.25) val = `rgba(0,0,0,${(+m[1] * 0.45).toFixed(2)})`;
+        else if (val === '#000' || val === '#111' || val === '#000000') val = 'rgba(0,0,0,0.35)';
       }
       tg.ctx[key] = val;
       return true;
