@@ -19533,10 +19533,10 @@ window.GM = window.GM || {};
       if (gl && !window.GM_FORCE3D && !forced) {
         const dbg = gl.getExtension('WEBGL_debug_renderer_info');
         const name = dbg ? String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) : '';
-        if (/swiftshader|llvmpipe|software|basic render/i.test(name)) {
-          glOK = false;
-          glWhy = 'software renderer: ' + name.slice(0, 60);
-        }
+        // Some phones, tablets and Chromebooks report a "software" renderer and still run 3D
+        // smoothly. Try it; the frame-time watchdog steps quality down and falls back to the
+        // flat field only if it's really too slow.
+        if (/swiftshader|llvmpipe|software|basic render/i.test(name)) glWhy = 'software renderer (trying 3D anyway): ' + name.slice(0, 60);
       }
       const lose = gl && gl.getExtension('WEBGL_lose_context');
       if (lose) lose.loseContext();
@@ -19589,25 +19589,48 @@ window.GM = window.GM || {};
   // A football helmet shell in unit size: longer than wide, with jaw flaps that sweep down
   // over the cheeks, a flared back over the neck, and the face and neck left open.
   function helmetGeo(THREE) {
-    const geo = new THREE.SphereGeometry(1, 44, 30);
+    const geo = new THREE.SphereGeometry(1, 56, 40);
     const pa = geo.attributes.position, n = pa.count;
     const orig = new Float32Array(pa.array);
     const keep = [];
     const ix = geo.index;
     const O = (i) => [orig[i * 3], orig[i * 3 + 1], orig[i * 3 + 2]];
+    // The face opening as a smooth shape: straight sides, rounded top corners following the
+    // brow. f < 1 inside. Edge vertices are snapped onto the curve (no stepped grid edge).
+    const LW = 0.74, YC = -0.32, YH = 0.38;
+    const fOpen = (q) => {
+      const lon = Math.atan2(q[0], q[2]);
+      if (Math.abs(lon) > 1.5) return 9;
+      const u = Math.abs(lon) / LW, v = Math.max(0, q[1] - YC) / YH;
+      return Math.pow(u ** 4 + v ** 4, 0.25);
+    };
+    const snapped = new Set();
     for (let t = 0; t < ix.count; t += 3) {
-      const a = O(ix.getX(t)), b = O(ix.getX(t + 1)), c = O(ix.getX(t + 2));
-      // The middle of the grid square (both of its triangles agree), not the triangle's center,
-      // so the cut follows the grid instead of leaving a sawtooth edge.
-      const mid = (k) => (Math.min(a[k], b[k], c[k]) + Math.max(a[k], b[k], c[k])) / 2;
-      const y = mid(1);
-      const lons = [a, b, c].map((q) => Math.atan2(q[0], q[2]));
-      const lonMid = Math.abs(Math.max(...lons) - Math.min(...lons)) > Math.PI ? Math.PI : (Math.min(...lons) + Math.max(...lons)) / 2;
-      const x = Math.sin(lonMid), z = Math.cos(lonMid);
-      // Cut along the sphere's own grid (longitude and latitude) so the opening has clean edges.
-      const face = Math.abs(lonMid) < 0.7 && y < 0.06;
-      const neck = y < -0.8;
-      if (!face && !neck) keep.push(ix.getX(t), ix.getX(t + 1), ix.getX(t + 2));
+      const id = [ix.getX(t), ix.getX(t + 1), ix.getX(t + 2)];
+      const P3 = id.map(O);
+      const ins = P3.map((q) => fOpen(q) < 1);
+      const yMid = (Math.min(P3[0][1], P3[1][1], P3[2][1]) + Math.max(P3[0][1], P3[1][1], P3[2][1])) / 2;
+      if (yMid < -0.8) continue; // neck
+      if (ins[0] && ins[1] && ins[2]) continue; // face opening
+      keep.push(...id);
+      id.forEach((i, k) => {
+        if (ins[k]) snapped.add(i);
+      });
+    }
+    for (const i of snapped) {
+      const [x0, y0, z0] = O(i);
+      const lon = Math.atan2(x0, z0), sg = lon < 0 ? -1 : 1;
+      let u = Math.abs(lon) / LW, v = Math.max(0, y0 - YC) / YH;
+      const f = Math.max(1e-4, Math.pow(u ** 4 + v ** 4, 0.25));
+      if (v > 0.02) {
+        u /= f;
+        v /= f;
+      } else u = 1;
+      const lon2 = sg * u * LW, y2 = Math.max(-0.99, Math.min(0.99, YC + v * YH));
+      const r = Math.sqrt(1 - y2 * y2);
+      orig[i * 3] = r * Math.sin(lon2);
+      orig[i * 3 + 1] = y2;
+      orig[i * 3 + 2] = r * Math.cos(lon2);
     }
     geo.setIndex(keep);
     for (let i = 0; i < n; i++) {
@@ -20020,8 +20043,14 @@ window.GM = window.GM || {};
       g.ellipse(x, ey + 1.5, 11.5, 5.4, 0, Math.PI * 1.05, Math.PI * 1.95);
       g.stroke();
       if (eyeBlack) {
-        g.fillStyle = 'rgba(8,8,8,0.92)';
-        g.fillRect(x - 11, ey + 10, 22, 8);
+        const eb = g.createRadialGradient(x, ey + 14, 1, x, ey + 14, 13);
+        eb.addColorStop(0, 'rgba(8,8,8,0.9)');
+        eb.addColorStop(0.6, 'rgba(8,8,8,0.75)');
+        eb.addColorStop(1, 'rgba(8,8,8,0)');
+        g.fillStyle = eb;
+        g.beginPath();
+        g.ellipse(x, ey + 14, 13, 5.5, sd * 0.12, 0, Math.PI * 2);
+        g.fill();
       }
     }
     // Nose: a lit ridge, shaded sides, nostrils.
@@ -20401,10 +20430,10 @@ void main(){
   }
   // The grade for each kind of light.
   const LOOK = {
-    day: { exposure: 0.95, bloom: 0.32, th: 1.15, sat: 1.1, con: 1.06, vig: 0.3, grain: 0.022, tint: [1.03, 1.0, 0.95], lift: [0.0, 0.0, 0.004] },
-    dusk: { exposure: 1.0, bloom: 0.55, th: 1.0, sat: 1.12, con: 1.07, vig: 0.38, grain: 0.028, tint: [1.08, 0.97, 0.88], lift: [0.006, -0.002, 0.0] },
-    night: { exposure: 1.02, bloom: 0.7, th: 0.95, sat: 1.06, con: 1.09, vig: 0.4, grain: 0.03, tint: [0.97, 0.99, 1.05], lift: [-0.006, -0.004, 0.002] },
-    dome: { exposure: 1.0, bloom: 0.45, th: 1.0, sat: 1.05, con: 1.05, vig: 0.32, grain: 0.025, tint: [1.0, 1.0, 1.0], lift: [0, 0, 0] },
+    day: { exposure: 0.95, bloom: 0.12, th: 1.45, sat: 0.98, con: 1.05, vig: 0.22, grain: 0.016, tint: [1.01, 1.0, 0.98], lift: [0.0, 0.0, 0.004] },
+    dusk: { exposure: 0.98, bloom: 0.2, th: 1.3, sat: 1.0, con: 1.05, vig: 0.28, grain: 0.02, tint: [1.03, 0.99, 0.95], lift: [0.004, 0.0, 0.004] },
+    night: { exposure: 1.0, bloom: 0.26, th: 1.25, sat: 0.98, con: 1.07, vig: 0.3, grain: 0.022, tint: [0.99, 1.0, 1.02], lift: [-0.004, -0.002, 0.004] },
+    dome: { exposure: 1.0, bloom: 0.18, th: 1.3, sat: 0.98, con: 1.05, vig: 0.25, grain: 0.018, tint: [1.0, 1.0, 1.0], lift: [0, 0, 0] },
   };
   // Woven jersey fabric, as a normal map.
   let FABRIC = null;
@@ -20643,7 +20672,14 @@ void main(){
       const shell = mesh(lite ? g.sphereLo : g.helmetShell, this.mat.helmet);
       shell.scale.setScalar(0.162);
       hel.add(shell);
-      if (!lite) this.mat.helmet.side = THREE.DoubleSide;
+      if (!lite) {
+        // Outside: the painted shell. Inside (seen through the face opening): dark padding.
+        this.mat.helmet.side = THREE.FrontSide;
+        const padM = shared().m.helmetPad || (shared().m.helmetPad = new THREE.MeshStandardMaterial({ color: '#15171b', roughness: 0.95, side: THREE.BackSide }));
+        const pad = mesh(g.helmetShell, padM, false);
+        pad.scale.setScalar(0.162);
+        hel.add(pad);
+      }
       if (!lite) {
         const stripe = mesh(g.stripe, this.mat.trim, false);
         stripe.rotation.y = Math.PI / 2;
@@ -20667,8 +20703,10 @@ void main(){
         this.logoB.scale.setScalar(0.15);
         hel.add(this.logoB);
         const face = mesh(g.faceS, this.mat.face, false);
-        face.scale.set(0.095, 0.11, 0.08);
-        face.position.set(0, -0.035, 0.1);
+        // Set back inside the shell: the forehead used to poke through the helmet above the
+        // opening and leave a jagged staircase edge.
+        face.scale.set(0.09, 0.098, 0.068);
+        face.position.set(0, -0.056, 0.094);
         // Coarse field-wide shadow maps put blocky steps on a face this small; its paint already has the helmet's shade.
         face.receiveShadow = false;
         head.add(face);
@@ -20679,9 +20717,11 @@ void main(){
         strap.position.set(0, -0.15, 0.115);
         head.add(strap);
         this.strap = strap;
-        this.visor = new THREE.Mesh(g.plane, new THREE.MeshStandardMaterial({ color: '#10131a', roughness: 0.05, metalness: 0.6, transparent: true, opacity: 0.85 }));
-        this.visor.scale.set(0.15, 0.05, 1);
-        this.visor.position.set(0, -0.005, 0.172);
+        // A curved visor that follows the face opening (a flat one cut through the shell).
+        const vg = shared().g.visorG || (shared().g.visorG = new THREE.CylinderGeometry(1, 1, 1, 24, 1, true, -0.64, 1.28));
+        this.visor = new THREE.Mesh(vg, new THREE.MeshStandardMaterial({ color: '#10131a', roughness: 0.05, metalness: 0.6, transparent: true, opacity: 0.85, side: THREE.DoubleSide }));
+        this.visor.scale.set(0.141, 0.05, 0.18);
+        this.visor.position.set(0, -0.012, 0);
         this.visor.visible = false;
         head.add(this.visor);
         const mask = (this.mask = new THREE.Group());
@@ -21682,7 +21722,7 @@ void main(){
       gr.addColorStop(1, 'rgba(255,248,230,0)');
       g.fillStyle = gr;
       g.fillRect(0, 0, 4, 128);
-      this._shaft = new THREE.MeshBasicMaterial({ map: canvasTex(cv), transparent: true, opacity: 0.05, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
+      this._shaft = new THREE.MeshBasicMaterial({ map: canvasTex(cv), transparent: true, opacity: 0.018, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
       return this._shaft;
     }
     ribbonMat() {
@@ -21899,7 +21939,10 @@ void main(){
       cam.lookAt(rig.tx, rig.tz || 0, rig.ty);
       const dist = Math.hypot(rig.cx - rig.tx, rig.cy - rig.ty, rig.cz - (rig.tz || 0)) || 1;
       this.focusDist = dist;
-      const hfov = 2 * Math.atan(rig.visible / 2 / dist);
+      // A little tighter than the drawn field's framing: players fill more of the screen,
+      // the way a TV broadcast frames the play.
+      const tight = ['sideline', 'madden', 'high'].includes(f.lastShot) ? 0.84 : 1;
+      const hfov = 2 * Math.atan((rig.visible * tight) / 2 / dist);
       const aspect = f.w / f.h;
       cam.aspect = aspect;
       cam.fov = (2 * Math.atan(Math.tan(hfov / 2) / aspect) * 180) / Math.PI;
