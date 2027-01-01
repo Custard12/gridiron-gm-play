@@ -1283,6 +1283,12 @@ body.clean .grid.g2:has(table:not(.st) thead th:nth-child(8)) { grid-template-co
   h1 { font-size: 1.3rem; }
 }
 
+/* Realistic look: broadcast grading and a lens vignette */
+body.real-look #fieldCv { filter: contrast(1.07) saturate(1.1) brightness(1.02); }
+body.real-look #fieldWrap { position: relative; }
+body.real-look #fieldWrap::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
+  background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.32) 100%), linear-gradient(180deg, rgba(255,240,210,0.05), rgba(0,0,0,0) 35%); }
+
 </style>
 <meta name="theme-color" content="#0b111b">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -14969,7 +14975,7 @@ window.GM = window.GM || {};
         const last = this.trail[this.trail.length - 1];
         if (!last || Math.hypot(last.x - ball.x, last.y - ball.y) > 0.4) this.trail.push({ x: ball.x, y: ball.y, h: bh });
       }
-      if (this.fx() && this.trail && this.trail.length > 1) {
+      if (this.fx() && this.trail && this.trail.length > 1 && (!GM.F.on || GM.F.on('toyplayers'))) {
         ctx.save();
         ctx.strokeStyle = 'rgba(255,255,255,0.35)';
         ctx.setLineDash([4, 4]);
@@ -14986,7 +14992,9 @@ window.GM = window.GM || {};
       ctx.save();
       ctx.translate(bp.x, bp.y);
       ctx.rotate(ang);
-      const bw = Math.max(2.4, bp.k * 0.3), bhh = Math.max(1.5, bp.k * 0.18) * (bh > 0.8 ? 0.75 + 0.25 * Math.abs(Math.sin((now || 0) / 40)) : 1);
+      const toyB = !GM.F.on || GM.F.on('toyplayers');
+      // A real football is 11 inches long: about a third of a yard.
+      const bw = toyB ? Math.max(2.4, bp.k * 0.3) : Math.max(1.6, bp.k * 0.165), bhh = (toyB ? Math.max(1.5, bp.k * 0.18) : Math.max(1, bp.k * 0.1)) * (bh > 0.8 ? 0.75 + 0.25 * Math.abs(Math.sin((now || 0) / 40)) : 1);
       const grd = ctx.createLinearGradient(0, -bhh, 0, bhh);
       grd.addColorStop(0, '#b56d3e');
       grd.addColorStop(1, '#5e300f');
@@ -32455,6 +32463,94 @@ void main(){
 
 </script>
 <script>
+/* Gridiron GM — the realistic look for live games (the default; toy players
+ * are a switch in Settings). Every player is lit like he is under stadium
+ * lights or the sun: a highlight on the lit side, shade on the far side,
+ * darker legs near the turf and a soft rim light. The picture gets broadcast
+ * color grading and a lens vignette.
+ */
+(function (GM) {
+  const F = GM.F, Field = GM.Field;
+  if (!Field) return;
+  const real = () => !!(F.on && !F.on('toyplayers'));
+
+  // Shading: while a player is drawn, every solid color he is painted with becomes a
+  // gradient from lit (upper left) to shaded (lower right) across his body. Shadows and
+  // other see-through paint are left alone. No extra canvas, so it costs almost nothing.
+  const parse = (c) => {
+    if (typeof c !== 'string') return null;
+    let m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(c);
+    if (m) {
+      let h = m[1];
+      if (h.length === 3) h = h.split('').map((x) => x + x).join('');
+      const n = parseInt(h, 16);
+      return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+    }
+    m = /^rgba?\(\s*(\d+)[,\s]+(\d+)[,\s]+(\d+)(?:[,\s/]+([\d.]+))?\s*\)$/i.exec(c);
+    if (m && (m[4] == null || +m[4] >= 0.99)) return [+m[1], +m[2], +m[3]];
+    return null;
+  };
+  const mix = (c, t, k) => `rgb(${c.map((v, i) => Math.round(v + (t[i] - v) * k)).join(',')})`;
+  const W0 = [255, 246, 228], B0 = [10, 12, 22];
+  const handler = {
+    get(tg, key) {
+      if (key === '__real') return tg;
+      const v = tg.ctx[key];
+      return typeof v === 'function' ? v.bind(tg.ctx) : v;
+    },
+    set(tg, key, val) {
+      if (key === 'fillStyle') {
+        const c = parse(val);
+        if (c) {
+          const ctx = tg.ctx;
+          const inv = ctx.getTransform().inverse();
+          const a = inv.transformPoint({ x: tg.x0, y: tg.y0 }), b = inv.transformPoint({ x: tg.x1, y: tg.y1 });
+          const key2 = val + a.x.toFixed(1) + a.y.toFixed(1) + b.x.toFixed(1);
+          let gr = tg.cache.get(key2);
+          if (!gr) {
+            gr = ctx.createLinearGradient(a.x, a.y, b.x, b.y);
+            gr.addColorStop(0, mix(c, W0, tg.night ? 0.2 : 0.26));
+            gr.addColorStop(0.42, mix(c, W0, 0.04));
+            gr.addColorStop(0.62, mix(c, B0, 0.12));
+            gr.addColorStop(1, mix(c, B0, 0.46));
+            tg.cache.set(key2, gr);
+          }
+          ctx.fillStyle = gr;
+          return true;
+        }
+      }
+      tg.ctx[key] = val;
+      return true;
+    },
+  };
+  const fig0 = Field.prototype.bcFigure;
+  Field.prototype.bcFigure = function (ctx, P, e, s, t, ...rest) {
+    if (!real() || !e || !e.p || !ctx.getTransform || ctx.__real) return fig0.call(this, ctx, P, e, s, t, ...rest);
+    const g = P(e.p.x, e.p.y, 0);
+    const H = (g.k || 0) * 2.05;
+    if (!(H > 8)) return fig0.call(this, ctx, P, e, s, t, ...rest);
+    const T = ctx.getTransform();
+    const dev = (x, y) => ({ x: T.a * x + T.c * y + T.e, y: T.b * x + T.d * y + T.f });
+    // From his upper-left shoulder to his lower-right hip, in screen pixels.
+    const p0 = dev(g.x - H * 0.42, g.y - H * 1.02), p1 = dev(g.x + H * 0.42, g.y - H * 0.25);
+    const tg = { ctx, x0: p0.x, y0: p0.y, x1: p1.x, y1: p1.y, cache: new Map(), night: !!(this.game && this.game.night) };
+    return fig0.call(this, new Proxy(tg, handler), P, e, s, t, ...rest);
+  };
+
+  // Broadcast color grading and a vignette on the live picture.
+  const sync = () => document.body && document.body.classList.toggle('real-look', real());
+  const go0 = GM.UI.go;
+  GM.UI.go = (...a) => {
+    const r = go0(...a);
+    sync();
+    return r;
+  };
+  setTimeout(sync, 0);
+  document.addEventListener('change', () => setTimeout(sync, 0));
+})(window.GM);
+
+</script>
+<script>
 /* Gridiron GM — real NFL teams and players: the 2026 season, from ESPN's
  * team rosters and depth charts (pulled 2026-10-11). Each player:
  * "POS Name#jersey@rating~age", listed in depth-chart order (starters first).
@@ -33691,6 +33787,11 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
       for (const f of F.LIST) s.settings.features[f.id] = true;
       s.settings.coreGame = 1;
       s.settings.preset = 'core';
+    }
+    // The realistic look is the default: real-looking players instead of toys (toys stay in Settings).
+    if (!s.settings.realLook) {
+      s.settings.features.toyplayers = false;
+      s.settings.realLook = 1;
     }
   };
   // No God Mode in the core game.
