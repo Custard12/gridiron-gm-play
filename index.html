@@ -16544,6 +16544,21 @@ window.GM = window.GM || {};
             ctx.beginPath();
             ctx.ellipse(kpx + n1 * kw * 0.22, kpy + n2 * kw * 0.22 - kw * 0.12, kw * 0.32, kw * 0.18, thigh, 0, Math.PI * 2);
             ctx.fill();
+            // Grass and dirt stains build up over the game (more in the rain, most on linemen).
+            const gq = this.game ? Math.min(4, this.game.q || 1) : 1;
+            const wet = this.game && this.game.weather && /rain|snow/.test(this.game.weather.type || '') ? 1.6 : 1;
+            const dirt = Math.min(0.5, (gq - 1) * 0.08 * wet * (big ? 1.5 : 1) + (big ? 0.05 : 0));
+            if (dirt > 0.02) {
+              const seed = ((a.i || 0) * 13 + (side === 'home' ? 7 : 3)) % 5;
+              ctx.fillStyle = `rgba(74,88,40,${dirt.toFixed(2)})`;
+              ctx.beginPath();
+              ctx.ellipse(kpx + n1 * kw * 0.1, kpy + n2 * kw * 0.1 + kw * 0.15, kw * (0.45 + seed * 0.05), kw * 0.35, thigh + seed, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = `rgba(92,70,45,${(dirt * 0.7).toFixed(2)})`;
+              ctx.beginPath();
+              ctx.ellipse(lerp(0, kx, 0.55) + n1 * tw * 0.15, lerp(hipY, ky, 0.55) + n2 * tw * 0.15, tw * 0.22, tw * 0.14, thigh, 0, Math.PI * 2);
+              ctx.fill();
+            }
             // Pants hem just under the knee, where the sock starts.
             ctx.strokeStyle = 'rgba(0,0,0,0.35)';
             ctx.lineWidth = Math.max(0.5, H * 0.009);
@@ -16974,17 +16989,28 @@ window.GM = window.GM || {};
       }
       // Torso with shoulder pads, leaning into the run.
       ctx.save();
-      ctx.translate(0, hipY);
+      // Standing players breathe: the chest and shoulders rise and fall a little.
+      const breathe = !running && fall === 0 && !ref && !bench && (!GM.F.on || !GM.F.on('toyplayers')) ? Math.sin(performance.now() / (big ? 620 : 520) + (a.i || 0) * 1.7 + (side === 'home' ? 0 : 2)) * H * (big ? 0.006 : 0.004) : 0;
+      ctx.translate(0, hipY + breathe);
       ctx.rotate(leanX);
       const realBody = !GM.F.on || !GM.F.on('toyplayers');
       // Real bodies are much thinner from the side (chest to back) than across the shoulders.
       const wide = realBody ? (rm ? 0.74 + (1 - k3) * 0.42 : 0.9) : rm ? 1 + (1 - k3) * 0.32 : 1;
-      const sw = H * (realBody ? (big ? 0.335 : slim ? 0.27 : 0.3) : big ? 0.36 : slim ? (rp ? 0.3 : 0.28) : rp ? 0.33 : 0.31) * wide, ww = H * (realBody ? (big ? 0.22 : slim ? 0.14 : 0.16) : big ? 0.24 : rp ? 0.15 : 0.18) * wide;
+      const sw = H * (realBody ? (big ? 0.34 : slim ? 0.27 : 0.3) : big ? 0.36 : slim ? (rp ? 0.3 : 0.28) : rp ? 0.33 : 0.31) * wide, ww = H * (realBody ? (big ? 0.19 : slim ? 0.14 : 0.16) : big ? 0.24 : rp ? 0.15 : 0.18) * wide;
       const torsoPath = () => {
         ctx.beginPath();
         ctx.moveTo(-ww / 2, H * 0.02);
         ctx.lineTo(ww / 2, H * 0.02);
-        if (realBody) {
+        if (realBody && big) {
+          // A lineman: a thick barrel of a body, a belly that pushes the jersey out in front,
+          // a broad back and big rounded shoulders; no box.
+          const belly = H * (0.018 + 0.05 * k3), back = H * (0.012 + 0.018 * k3);
+          ctx.bezierCurveTo(ww * 0.5 + belly, -H * 0.02, ww * 0.5 + belly * 1.1, -H * 0.11, sw * 0.47, -H * 0.2);
+          ctx.bezierCurveTo(sw * 0.55, -H * 0.26, sw * 0.44, -H * 0.33, sw * 0.24, -H * 0.326);
+          ctx.quadraticCurveTo(0, -H * 0.35, -sw * 0.24, -H * 0.326);
+          ctx.bezierCurveTo(-sw * 0.44, -H * 0.33, -sw * 0.55, -H * 0.26, -sw * 0.47, -H * 0.2);
+          ctx.bezierCurveTo(-ww * 0.5 - back * 1.1, -H * 0.11, -ww * 0.5 - back, -H * 0.02, -ww / 2, H * 0.02);
+        } else if (realBody) {
           // An athlete's V: narrow waist, lats flaring up to rounded shoulder pads, sloped traps.
           ctx.bezierCurveTo(ww * 0.62, -H * 0.07, sw * 0.42, -H * 0.13, sw * 0.46, -H * 0.2);
           ctx.bezierCurveTo(sw * 0.53, -H * 0.255, sw * 0.46, -H * 0.325, sw * 0.27, -H * 0.322);
@@ -17188,7 +17214,7 @@ window.GM = window.GM || {};
         return;
       }
       // Head: helmet with stripe, logo and facemask (officials wear a cap).
-      const hx = Math.sin(leanX) * 0.36 * H + H * 0.015 * k3, hy = hipY - Math.cos(leanX) * 0.36 * H - H * 0.035;
+      const hx = Math.sin(leanX) * 0.36 * H + H * 0.015 * k3, hy = hipY - Math.cos(leanX) * 0.36 * H - H * 0.035 + (typeof breathe === 'number' ? breathe : 0);
       const hr = H * 0.078;
       ctx.fillStyle = skin;
       ctx.fillRect(hx - hr * 0.35, hy + hr * 0.4, hr * 0.7, hr * 0.7);
