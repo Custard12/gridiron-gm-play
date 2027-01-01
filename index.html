@@ -19730,7 +19730,103 @@ window.GM = window.GM || {};
   const want3D = (f) => !!T() && GM.F && GM.F.on && GM.F.on('field3d') && !f._r3fail && webgl();
 
   // Body measurements in yards (a 6-foot-2 player is about 2.05 yards tall).
-  const L1 = 0.47, L2 = 0.47, FOOT = 0.06;
+  const L1 = 0.49, L2 = 0.48, FOOT = 0.06;
+  // Standing hip height, the upper arm and the forearm (yards). A 6'3" player in pads.
+  const HIP0 = L1 + L2 + FOOT, UA = 0.34, FA = 0.31;
+  // A sculpted surface through a stack of cross-sections: each ring is
+  // [y, half width, front depth, back depth, squareness (2 = ellipse), z shift, x shift].
+  // The seam column is doubled for clean UVs and its normals are welded.
+  function loft(rings, seg = 20, capBottom = true, capTop = true) {
+    const THREE = T();
+    const pos = [], uv = [], idx = [];
+    const sp = (v, e) => Math.sign(v) * Math.pow(Math.abs(v), e);
+    const n = rings.length, cols = seg + 1;
+    rings.forEach(([y, w, f, b, q = 2, cz = 0, cx = 0], j) => {
+      for (let i = 0; i <= seg; i++) {
+        // u = 0 at the front (+z), like three's lathe, so textures made for lathes line up.
+        const a = (i / seg) * Math.PI * 2, c = Math.sin(a), sn = Math.cos(a), e = 2 / q;
+        pos.push(cx + w * sp(c, e), y, cz + (sn >= 0 ? f : b) * sp(sn, e));
+        uv.push(i / seg, j / (n - 1));
+      }
+    });
+    for (let j = 0; j < n - 1; j++) for (let i = 0; i < seg; i++) {
+      const a = j * cols + i, b2 = a + cols;
+      idx.push(a, a + 1, b2, a + 1, b2 + 1, b2);
+    }
+    const cap = (j, up) => {
+      const r = rings[j], c0 = pos.length / 3;
+      pos.push(r[6] || 0, r[0] + (up ? 0.004 : -0.004), r[5] || 0);
+      uv.push(0.5, up ? 1 : 0);
+      for (let i = 0; i < seg; i++) {
+        const a = j * cols + i;
+        if (up) idx.push(a + 1, c0, a);
+        else idx.push(a, c0, a + 1);
+      }
+    };
+    if (capBottom) cap(0, false);
+    if (capTop) cap(n - 1, true);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    const N = geo.attributes.normal;
+    for (let j = 0; j < n; j++) {
+      const a = j * cols, b2 = a + seg;
+      const nx = N.getX(a) + N.getX(b2), ny = N.getY(a) + N.getY(b2), nz = N.getZ(a) + N.getZ(b2), l = Math.hypot(nx, ny, nz) || 1;
+      N.setXYZ(a, nx / l, ny / l, nz / l);
+      N.setXYZ(b2, nx / l, ny / l, nz / l);
+    }
+    return geo;
+  }
+  // Join several geometries (each with its own transform) into one.
+  function mergeGeos(list) {
+    const THREE = T();
+    const pos = [], nor = [], uv = [], idx = [];
+    for (const [g0, m] of list) {
+      const gg = g0.clone();
+      gg.applyMatrix4(m);
+      const base = pos.length / 3, P = gg.attributes.position, Nn = gg.attributes.normal, UVa = gg.attributes.uv;
+      for (let i = 0; i < P.count; i++) {
+        pos.push(P.getX(i), P.getY(i), P.getZ(i));
+        nor.push(Nn.getX(i), Nn.getY(i), Nn.getZ(i));
+        uv.push(UVa ? UVa.getX(i) : 0, UVa ? UVa.getY(i) : 0);
+      }
+      if (gg.index) for (let i = 0; i < gg.index.count; i++) idx.push(gg.index.getX(i) + base);
+      else for (let i = 0; i < P.count; i++) idx.push(i + base);
+      gg.dispose();
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    geo.setIndex(idx);
+    geo.computeBoundingSphere();
+    return geo;
+  }
+  // A gloved hand hanging from the wrist: palm toward the body (-sd x), thumb forward, fingers slightly curled.
+  function handGeo(sd) {
+    const THREE = T();
+    const mk = (tx, ty, tz, rx, rz, sx, sy, sz) => new THREE.Matrix4().compose(new THREE.Vector3(tx, ty, tz), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, rz)), new THREE.Vector3(sx, sy, sz));
+    const sph = new THREE.SphereGeometry(1, 14, 10), fin = new THREE.CapsuleGeometry(0.0105, 0.036, 3, 8), th = new THREE.CapsuleGeometry(0.012, 0.03, 3, 8);
+    const list = [[sph, mk(0, -0.052, 0.004, 0, 0, 0.021, 0.05, 0.043)], [new THREE.CylinderGeometry(0.03, 0.033, 0.03, 12), mk(0, -0.01, 0, 0, 0, 0.8, 1, 1.1)]];
+    [-0.03, -0.01, 0.01, 0.029].forEach((z, i) => {
+      const L = i === 3 ? 0.88 : i === 0 ? 0.9 : 1;
+      // Two segments per finger, the outer one curled toward the palm.
+      list.push([fin, mk(-sd * 0.003, -0.108 * L, z, 0, sd * 0.12, 1, L, 1)]);
+      list.push([fin, mk(-sd * 0.013, -0.142 * L, z * 0.97, 0, sd * 0.45, 0.95, 0.7 * L, 0.95)]);
+    });
+    list.push([th, mk(-sd * 0.014, -0.05, 0.045, -0.6, sd * 0.35, 1, 1, 1)]);
+    list.push([th, mk(-sd * 0.024, -0.078, 0.058, -0.2, sd * 0.6, 0.95, 0.8, 0.95)]);
+    return mergeGeos(list);
+  }
+  // A modern low-cut cleat: a high heel counter, a flat forefoot and a tapered toe.
+  function cleatGeo() {
+    const up = loft([[-0.078, 0.026, 0.026, 0.034, 2], [-0.066, 0.04, 0.036, 0.062, 2.4], [-0.03, 0.045, 0.04, 0.078, 2.8], [0.02, 0.047, 0.041, 0.066, 3], [0.07, 0.05, 0.04, 0.048, 3.2], [0.115, 0.046, 0.037, 0.036, 2.8], [0.15, 0.036, 0.032, 0.026, 2.4], [0.172, 0.02, 0.024, 0.016, 2]], 18);
+    up.rotateX(Math.PI / 2);
+    up.translate(0, -0.016, 0.02);
+    return up;
+  }
 
   /* ---------- shared resources ---------- */
   let SH = null;
@@ -19945,14 +20041,31 @@ window.GM = window.GM || {};
     const cv = document.createElement('canvas');
     cv.width = cv.height = 256;
     const g = cv.getContext('2d');
-    g.font = '800 208px "Big Shoulders Display", Impact, sans-serif';
+    // Pro block numbers: heavy, wide and squared, with a thick outline in the trim color.
+    const txt = String(n);
+    g.font = '900 200px "Big Shoulders Display", "Arial Black", Impact, sans-serif';
     g.textAlign = 'center';
     g.textBaseline = 'middle';
-    g.lineWidth = 18;
+    const w0 = g.measureText(txt).width || 1;
+    const sx = Math.min(txt.length > 1 ? 1.32 : 1.5, 226 / w0);
+    g.save();
+    g.translate(128, 136);
+    g.scale(sx, 1.05);
+    g.lineJoin = 'miter';
+    g.miterLimit = 3;
+    g.lineWidth = 22 / sx;
     g.strokeStyle = edge;
-    g.strokeText(String(n), 128, 140);
+    g.strokeText(txt, 0, 0);
     g.fillStyle = fill;
-    g.fillText(String(n), 128, 140);
+    g.fillText(txt, 0, 0);
+    // A soft inner shade so the twill reads as stitched on, not printed.
+    g.globalCompositeOperation = 'source-atop';
+    const gr = g.createLinearGradient(0, -100, 0, 100);
+    gr.addColorStop(0, 'rgba(255,255,255,0.12)');
+    gr.addColorStop(1, 'rgba(0,0,0,0.14)');
+    g.fillStyle = gr;
+    g.fillRect(-128, -128, 256, 256);
+    g.restore();
     const tx = canvasTex(cv);
     const mat = new (T().MeshStandardMaterial)({ map: tx, transparent: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, depthWrite: false });
     sh.num.set(key, mat);
@@ -20749,50 +20862,57 @@ void main(){
       groups.push([start, ix.count, mi]);
       geo.dispose();
     };
-    // Chest under the pads, tapering to the waist.
-    add(lathe([[0, 0], [0.17, 0.0], [0.185, 0.1], [0.205, 0.24], [0.235, 0.4], [0.245, 0.5], [0.215, 0.58], [0.1, 0.64], [0, 0.645]], 22), [0, 1.04, 0], 0.74, 0, (y) => {
-      const wh = 0.5 * cl(1 - y / 0.12);
+    // Built from sculpted cross-sections (see loft): a real athlete's shape, not tubes.
+    const B = big ? 1 : 0;
+    const T0 = HIP0 + 0.04;
+    // Torso under the jersey, a V from the belt to the chest (the pads cover the top).
+    add(loft([[-0.05, 0.162, 0.11, 0.11, 2.2], [0.05, 0.164, 0.111, 0.111, 2.2], [0.15, 0.172, 0.118, 0.116, 2.3], [0.25, 0.188, 0.127, 0.123, 2.4], [0.35, 0.212, 0.142, 0.136, 2.5], [0.45, 0.226, 0.15, 0.144, 2.6], [0.55, 0.222, 0.142, 0.138, 2.6], [0.63, 0.15, 0.1, 0.1, 2.2], [0.655, 0.06, 0.05, 0.05, 2]], 24), [0, T0, 0], 1, 0, (y) => {
+      const wh = 0.5 * cl(1 - (y + 0.05) / 0.14);
       return [[1, 1 - wh], [0, wh]];
-    }, 'chest');
-    // Hips and seat of the pants.
-    add(lathe([[0, -0.17], [0.13, -0.15], [0.182, -0.07], [0.196, 0.02], [0.19, 0.1], [0.175, 0.14], [0, 0.15]], 20), [0, 1.0, 0], 0.78, 1, (y, x) => {
-      const lw = cl((-0.04 - y) / 0.12) * 0.6;
+    });
+    // Hips and the seat of tight game pants.
+    add(loft([[-0.18, 0.08, 0.06, 0.07, 2], [-0.15, 0.15 + 0.02 * B, 0.095, 0.11, 2.2], [-0.08, 0.182 + 0.03 * B, 0.11 + 0.02 * B, 0.15 + 0.02 * B, 2.3], [0.0, 0.188 + 0.035 * B, 0.118 + 0.03 * B, 0.152 + 0.02 * B, 2.4], [0.07, 0.18 + 0.035 * B, 0.12 + 0.05 * B, 0.13, 2.3], [0.13, 0.172 + 0.032 * B, 0.118 + 0.05 * B, 0.118, 2.2], [0.16, 0.12, 0.08, 0.08, 2]], 24), [0, HIP0, 0], 1, 1, (y, x) => {
+      const lw = cl((-0.05 - y) / 0.12) * 0.6;
       return [[0, 1 - lw], [x >= 0 ? 7 : 10, lw]];
-    }, 'hips');
-    for (const [k, x] of [[0, 0.115], [1, -0.115]]) {
-      const HP = k ? 10 : 7, KN = HP + 1, AN = HP + 2;
-      // Thigh: the pants, full at the top and tapering to the knee pad.
-      add(lathe([[0, -0.5], [0.084, -0.48], [0.096, -0.42], [0.113, -0.28], [0.127, -0.13], [0.129, -0.02], [0.112, 0.04], [0, 0.06]]), [x, 1.0, 0], 0.92, 1, (y) => {
-        const up = 0.45 * cl((y + 0.1) / 0.15), dn = 0.5 * cl((-0.39 - y) / 0.1);
+    });
+    const k = 1 + 0.12 * B;
+    for (const [side, x] of [[0, 0.112], [1, -0.112]]) {
+      const HP = side ? 10 : 7, KN = HP + 1, AN = HP + 2;
+      const o = side ? -1 : 1;
+      // Thigh in the pants: big quads and hamstrings, the knee pad bulging at the front.
+      add(loft([[-0.54, 0.063 * k, 0.07 * k, 0.062 * k, 2.2], [-0.505, 0.068 * k, 0.09 * k, 0.065 * k, 2.4, 0.004], [-0.46, 0.073 * k, 0.096 * k, 0.068 * k, 2.5, 0.006], [-0.41, 0.08 * k, 0.09 * k, 0.074 * k, 2.3], [-0.34, 0.092 * k, 0.1 * k, 0.088 * k, 2.2], [-0.24, 0.104 * k, 0.116 * k, 0.1 * k, 2.3], [-0.13, 0.114 * k, 0.124 * k, 0.11 * k, 2.4, 0, o * 0.004], [-0.03, 0.12 * k, 0.122 * k, 0.118 * k, 2.3, 0, o * 0.006], [0.05, 0.11 * k, 0.1 * k, 0.11 * k, 2.1, 0, o * 0.004]], 20, false, false), [x, HIP0, 0], 1, 1, (y) => {
+        const up = 0.45 * cl((y + 0.08) / 0.13), dn = 0.5 * cl((-0.43 - y) / 0.09);
         return [[HP, 1 - up - dn], [0, up], [KN, dn]];
-      }, 'thigh');
-      // Calf in the sock: the muscle high, thin at the ankle.
-      add(lathe([[0, -0.5], [0.054, -0.47], [0.06, -0.4], [0.079, -0.26], [0.094, -0.14], [0.09, -0.05], [0.083, 0.0], [0, 0.04]]), [x, 0.53, 0], 1, 2, (y) => {
-        const up = 0.5 * cl((y + 0.07) / 0.1), dn = 0.6 * cl((-0.42 - y) / 0.07);
+      });
+      // Calf in the sock: the muscle high on the back of the leg, slim at the ankle.
+      add(loft([[-0.5, 0.036, 0.04, 0.04, 2], [-0.47, 0.04, 0.042, 0.044, 2], [-0.42, 0.039, 0.04, 0.042, 2], [-0.35, 0.046, 0.045, 0.052, 2.1], [-0.27, 0.058 * k, 0.05 * k, 0.07 * k, 2.2, -0.004], [-0.18, 0.068 * k, 0.056 * k, 0.086 * k, 2.2, -0.006], [-0.1, 0.07 * k, 0.06 * k, 0.082 * k, 2.2, -0.004], [-0.03, 0.066 * k, 0.064 * k, 0.07 * k, 2.2], [0.04, 0.064 * k, 0.068 * k, 0.064 * k, 2.2]], 18, true, false), [x, HIP0 - L1, 0], 1, 2, (y) => {
+        const up = 0.5 * cl((y + 0.06) / 0.1), dn = 0.6 * cl((-0.42 - y) / 0.07);
         return [[KN, 1 - up - dn], [HP, up], [AN, dn]];
-      }, 'calf');
+      });
     }
-    for (const [k, x] of [[0, 0.29], [1, -0.29]]) {
-      const SH = k ? 5 : 3, EL = SH + 1;
-      // Short sleeve over the shoulder.
-      add(lathe([[0, -0.15], [0.09, -0.14], [0.097, -0.06], [0.094, 0.0], [0.07, 0.06], [0, 0.07]], 16), [x, 1.56, 0], 1, 5, (y) => {
+    const ka = 1 + 0.1 * B;
+    for (const [side, x] of [[0, 0.3], [1, -0.3]]) {
+      const SHB = side ? 5 : 3, EL = SHB + 1;
+      const SY = T0 + 0.6;
+      // A tight short sleeve over the top of the arm.
+      add(loft([[-0.165, 0.094 * ka, 0.1 * ka, 0.096 * ka, 2.2], [-0.12, 0.098 * ka, 0.104 * ka, 0.1 * ka, 2.2], [-0.05, 0.102 * ka, 0.102 * ka, 0.1 * ka, 2.2], [0.02, 0.096 * ka, 0.094 * ka, 0.094 * ka, 2.1], [0.07, 0.07, 0.07, 0.07, 2]], 18, false, true), [x, SY, 0], 1, 5, (y) => {
         const up = 0.4 * cl((y + 0.02) / 0.08);
-        return [[SH, 1 - up], [1, up]];
-      }, 'sleeve');
-      // Upper arm: biceps, triceps.
-      add(lathe([[0, -0.32], [0.062, -0.3], [0.076, -0.23], [0.085, -0.13], [0.081, -0.04], [0.083, 0.0], [0, 0.04]], 14), [x, 1.56, 0], 1, 3, (y) => {
-        const up = 0.4 * cl((y + 0.03) / 0.07), dn = 0.5 * cl((-0.24 - y) / 0.07);
-        return [[SH, 1 - up - dn], [1, up], [EL, dn]];
-      }, 'upper');
-      // Forearm down to the wrist.
-      add(lathe([[0, -0.3], [0.044, -0.29], [0.05, -0.24], [0.064, -0.13], [0.067, -0.06], [0.06, 0.0], [0, 0.03]], 14), [x, 1.26, 0], 1, 3, (y) => {
-        const up = 0.5 * cl((y + 0.06) / 0.08);
-        return [[EL, 1 - up], [SH, up]];
-      }, 'fore');
+        return [[SHB, 1 - up], [1, up]];
+      });
+      // Upper arm: deltoid, biceps in front, triceps behind, narrowing to the elbow.
+      add(loft([[-UA - 0.03, 0.05, 0.05, 0.05, 2], [-UA, 0.056 * ka, 0.054 * ka, 0.06 * ka, 2], [-UA + 0.06, 0.064 * ka, 0.066 * ka, 0.068 * ka, 2.1], [-0.2, 0.074 * ka, 0.086 * ka, 0.08 * ka, 2.2], [-0.13, 0.08 * ka, 0.092 * ka, 0.086 * ka, 2.2], [-0.06, 0.086 * ka, 0.086 * ka, 0.086 * ka, 2.2], [0.03, 0.078, 0.078, 0.078, 2.1], [0.06, 0.05, 0.05, 0.05, 2]], 16), [x, SY, 0], 1, 3, (y) => {
+        const up = 0.4 * cl((y + 0.03) / 0.07), dn = 0.5 * cl((-UA + 0.07 - y) / 0.07);
+        return [[SHB, 1 - up - dn], [1, up], [EL, dn]];
+      });
+      // Forearm: thick below the elbow, tapering to a slim wrist.
+      add(loft([[-FA - 0.01, 0.034, 0.03, 0.034, 2], [-FA + 0.02, 0.037, 0.033, 0.038, 2.1], [-0.22, 0.045 * ka, 0.04 * ka, 0.046 * ka, 2.1], [-0.14, 0.058 * ka, 0.054 * ka, 0.06 * ka, 2.2], [-0.07, 0.064 * ka, 0.058 * ka, 0.064 * ka, 2.2], [-0.01, 0.058, 0.056, 0.06, 2.1], [0.04, 0.05, 0.05, 0.05, 2]], 16), [x, SY - UA, 0], 1, 3, (y) => {
+        const up = 0.5 * cl((y + 0.05) / 0.08);
+        return [[EL, 1 - up], [SHB, up]];
+      });
     }
-    // Neck.
-    add(lathe([[0, -0.05], [0.074, -0.04], [0.07, 0.06], [0.066, 0.16], [0, 0.17]], 14), [0, 1.04 + 0.66, 0], 1, 4, (y) => {
-      const up = 0.6 * cl((y - 0.06) / 0.1);
+    // A thick neck, rising out of the pads into the helmet.
+    add(loft([[0.58, 0.085, 0.08, 0.085, 2], [0.66, 0.078, 0.07, 0.08, 2], [0.76, 0.07, 0.064, 0.072, 2], [0.85, 0.064, 0.06, 0.066, 2], [0.88, 0.04, 0.04, 0.04, 2]], 14, false, true), [0, T0, 0], 1, 4, (y) => {
+      const up = 0.7 * cl((y - 0.72) / 0.12);
       return [[1, 1 - up], [2, up]];
     });
     const geo = new THREE.BufferGeometry();
@@ -20881,49 +21001,64 @@ void main(){
       tm.position.y = lite ? 0.3 : 0.0;
       tm.scale.z = 0.74;
       torso.add(tm);
-      const pads = mesh(lite ? g.sphereLo : g.padDome, this.mat.jersey);
-      pads.position.y = lite ? 0.55 : 0.5;
-      if (lite) pads.scale.set(0.36, 0.15, 0.25);
-      else pads.scale.set(0.325, 0.135, 0.225);
-      torso.add(pads);
-      this.pads = pads;
-      // Rounded shoulder caps of the pads under the jersey.
-      for (const sd of [1, -1]) {
-        const cap = mesh(lite ? g.sphereLo : g.sphere, this.mat.jersey);
-        cap.scale.set(0.105, 0.095, 0.13);
-        cap.position.set(sd * 0.255, 0.535, 0);
-        torso.add(cap);
+      this.padParts = [];
+      if (lite) {
+        const pads = mesh(g.sphereLo, this.mat.jersey);
+        pads.position.y = 0.6;
+        pads.scale.set(0.36, 0.15, 0.25);
+        torso.add(pads);
+        this.padParts.push(pads);
+      } else {
+        // The jersey stretched over shoulder pads: broad and flat across the top, square at the
+        // shoulders, falling straight to the chest (one sculpted shell, shared by every player).
+        const shellG = shared().padShellG || (shared().padShellG = loft([[0.05, 0.168, 0.115, 0.115, 2.2], [0.17, 0.182, 0.126, 0.122, 2.3], [0.27, 0.202, 0.138, 0.132, 2.4], [0.38, 0.232, 0.156, 0.148, 2.6], [0.48, 0.266, 0.166, 0.156, 3.0], [0.57, 0.302, 0.17, 0.16, 3.5], [0.645, 0.314, 0.162, 0.154, 3.8], [0.7, 0.29, 0.142, 0.134, 3.2], [0.735, 0.215, 0.114, 0.106, 2.5], [0.752, 0.13, 0.092, 0.086, 2.1], [0.756, 0.1, 0.082, 0.074, 2]], 28, false, false));
+        const shell = mesh(shellG, this.mat.jersey);
+        torso.add(shell);
+        this.padShell = shell;
+        this.padParts.push(shell);
+        // The rounded caps of the pads, overhanging the top of each arm.
+        for (const sd of [1, -1]) {
+          const cap = mesh(g.sphere, this.mat.jersey);
+          cap.scale.set(0.094, 0.056, 0.12);
+          cap.position.set(sd * 0.305, 0.655, 0);
+          cap.userData.x0 = sd * 0.305;
+          cap.rotation.z = -sd * 0.28;
+          torso.add(cap);
+          this.padParts.push(cap);
+        }
       }
       if (!lite) {
         this.numF = new THREE.Mesh(g.plane, m.white);
-        this.numF.position.set(0, 0.36, 0.173);
-        this.numF.rotation.x = -0.08;
-        this.numF.scale.set(0.27, 0.27, 1);
+        this.numF.position.set(0, 0.47, 0.169);
+        this.numF.rotation.x = 0.07;
+        this.numF.scale.set(0.26, 0.26, 1);
         torso.add(this.numF);
         this.numB = new THREE.Mesh(g.plane, m.white);
-        this.numB.position.set(0, 0.34, -0.173);
+        this.numB.position.set(0, 0.46, -0.161);
         // The name across the shoulders.
         this.nameB = new THREE.Mesh(g.plane, m.white);
-        this.nameB.position.set(0, 0.515, -0.172);
+        this.nameB.position.set(0, 0.628, -0.163);
         this.nameB.rotation.set(-0.3, Math.PI, 0, 'YXZ');
-        this.nameB.scale.set(0.3, 0.075, 1);
+        this.nameB.scale.set(0.3, 0.072, 1);
         torso.add(this.nameB);
-        this.numB.rotation.set(-0.08, Math.PI, 0, 'YXZ');
-        this.numB.scale.set(0.3, 0.3, 1);
+        this.numB.rotation.set(0.07, Math.PI, 0, 'YXZ');
+        this.numB.scale.set(0.28, 0.28, 1);
         torso.add(this.numB);
         const collar = mesh(g.collar, this.mat.trim, false);
         collar.rotation.x = Math.PI / 2;
-        collar.position.y = 0.64;
-        collar.scale.z = 0.8;
+        collar.position.y = 0.752;
+        collar.scale.set(1.08, 0.9, 0.85);
         torso.add(collar);
         this.collar = collar;
       }
       const neck = mesh(g.neck, this.mat.skin);
-      neck.position.y = 0.7;
+      neck.position.y = 0.8;
       torso.add(neck);
       // Head: helmet shell with stripe, facemask, face and logo (or an official's cap).
       const head = (this.head = (lite ? new THREE.Group() : new THREE.Bone()));
-      head.position.y = 0.86;
+      head.position.y = 0.9;
+      // Helmets read big on a real player.
+      if (!lite) head.scale.setScalar(1.08);
       torso.add(head);
       const hel = (this.helmet = new THREE.Group());
       hel.scale.set(0.95, 1, 1.1);
@@ -21010,7 +21145,7 @@ void main(){
       for (const sd of [1, -1]) {
         const sh = (lite ? new THREE.Group() : new THREE.Bone());
         sh.rotation.order = 'ZXY';
-        sh.position.set(sd * 0.29, 0.52, 0);
+        sh.position.set(sd * 0.3, 0.6, 0);
         torso.add(sh);
         const up = mesh(lite ? g.limbLite : g.upperS, this.mat.skin);
         up.position.y = lite ? -0.14 : 0;
@@ -21023,7 +21158,7 @@ void main(){
           sh.add(sl);
         }
         const el = (lite ? new THREE.Group() : new THREE.Bone());
-        el.position.y = -0.3;
+        el.position.y = -UA;
         sh.add(el);
         if (!lite) {
           const ej = mesh(g.sphere, this.mat.skin, false);
@@ -21035,28 +21170,23 @@ void main(){
         fo.position.y = lite ? -0.14 : 0;
         if (lite) fo.scale.set(0.75, 0.5, 0.75);
         el.add(fo);
-        const hand = mesh(lite ? g.sphereLo : g.sphere, this.mat.glove);
-        // A gloved hand: flat and long, not a ball.
-        hand.scale.set(lite ? 0.055 : 0.044, lite ? 0.06 : 0.06, lite ? 0.05 : 0.034);
-        hand.position.y = lite ? -0.29 : -0.31;
-        el.add(hand);
-        if (!lite) {
-          // Fingers curled forward and a thumb, so it reads as a hand, not a paddle.
-          const fing = mesh(g.sphere, this.mat.glove, false);
-          fing.scale.set(0.04, 0.036, 0.03);
-          fing.position.set(0, -0.36, 0.018);
-          el.add(fing);
-          const th = mesh(g.sphere, this.mat.glove, false);
-          th.scale.set(0.016, 0.03, 0.016);
-          th.position.set(-sd * 0.03, -0.31, 0.03);
-          th.rotation.z = sd * 0.5;
-          el.add(th);
+        let hand;
+        if (lite) {
+          hand = mesh(g.sphereLo, this.mat.glove);
+          hand.scale.set(0.055, 0.06, 0.05);
+          hand.position.y = -FA - 0.03;
+        } else {
+          // A real gloved hand: palm, four jointed fingers and a thumb.
+          const key = sd > 0 ? 'handR' : 'handL';
+          hand = mesh(shared()[key] || (shared()[key] = handGeo(sd)), this.mat.glove);
+          hand.position.y = -FA + 0.005;
         }
+        el.add(hand);
         let tape = null;
         if (!lite) {
           // Athletic tape around the wrist.
-          tape = mesh(shared().tapeGeo || (shared().tapeGeo = new THREE.CylinderGeometry(0.058, 0.055, 0.07, 12, 1, true)), m.white, false);
-          tape.position.y = -0.235;
+          tape = mesh(shared().tapeGeo || (shared().tapeGeo = new THREE.CylinderGeometry(0.043, 0.04, 0.065, 14, 1, true)), m.white, false);
+          tape.position.y = -FA + 0.055;
           tape.visible = false;
           el.add(tape);
           this.tapes = (this.tapes || []).concat(tape);
@@ -21065,7 +21195,7 @@ void main(){
         if (!lite) {
           // TV numbers on the outside of the sleeve.
           tv = new THREE.Mesh(g.plane, m.white);
-          tv.position.set(sd * 0.102, -0.07, 0);
+          tv.position.set(sd * 0.106, -0.075, 0);
           tv.rotation.y = sd * Math.PI / 2;
           tv.scale.set(0.1, 0.1, 1);
           sh.add(tv);
@@ -21105,19 +21235,11 @@ void main(){
           kj.scale.setScalar(0.082);
           kn.add(kj);
         }
-        const ft = mesh(lite ? g.foot : g.sphere, this.mat.cleat);
+        const ft = mesh(lite ? g.foot : shared().cleatG || (shared().cleatG = cleatGeo()), this.mat.cleat);
         if (lite) ft.position.set(0, -0.02, 0.065);
         else {
-          // A low-cut cleat: rounded toe, a sole underneath.
-          ft.scale.set(0.05, 0.046, 0.112);
-          ft.position.set(0, -0.022, 0.05);
-          const heel = mesh(g.sphere, this.mat.cleat);
-          heel.scale.set(0.046, 0.048, 0.055);
-          heel.position.set(0, -0.02, -0.02);
-          an.add(heel);
-          const sole = mesh(g.box, shared().m.black);
-          sole.scale.set(0.088, 0.016, 0.2);
-          sole.position.set(0, -0.06, 0.035);
+          // The plate under the cleat, a shade darker than the upper.
+          const sole = mesh(shared().soleG || (shared().soleG = (() => { const sg = loft([[-0.07, 0.036, 0.006, 0.006, 2.6], [0.0, 0.044, 0.007, 0.007, 3], [0.1, 0.046, 0.007, 0.007, 3], [0.16, 0.026, 0.006, 0.006, 2.2]], 16); sg.rotateX(Math.PI / 2); sg.translate(0, -0.056, 0.022); return sg; })()), shared().m.black);
           an.add(sole);
         }
         an.add(ft);
@@ -21132,7 +21254,7 @@ void main(){
       }
       // Ball anchor in the right hand, and a jersey to hold up after a swap.
       this.anchor = new THREE.Object3D();
-      this.anchor.position.set(0, -0.27, 0.06);
+      this.anchor.position.set(0, -FA - 0.04, 0.055);
       this.arms[1].el.add(this.anchor);
       this.held = new THREE.Mesh(g.plane, this.mat.jersey);
       this.held.visible = false;
@@ -21152,7 +21274,7 @@ void main(){
       const { g } = shared();
       const geo = skinGeo();
       const bones = [this.hips, this.torso, this.head, this.arms[0].sh, this.arms[0].el, this.arms[1].sh, this.arms[1].el, this.legs[0].hp, this.legs[0].kn, this.legs[0].an, this.legs[1].hp, this.legs[1].kn, this.legs[1].an];
-      this.hips.position.y = 1.0;
+      this.hips.position.y = HIP0;
       this.root.updateMatrixWorld(true);
       const sk = new THREE.SkinnedMesh(geo, [this.mat.jersey, this.mat.pants, this.mat.sock, this.mat.skin, this.mat.skin, this.mat.sleeveJ]);
       sk.castShadow = true;
@@ -21176,6 +21298,17 @@ void main(){
       if (!this.skinned || this._build === v) return;
       this._build = v;
       this.skinned.geometry = skinGeo(v);
+      // Linemen wear bigger pads.
+      if (this.padShell) {
+        const bx = v === 'big' ? 1.12 : 1, bz = v === 'big' ? 1.2 : 1;
+        this.padShell.scale.set(bx, 1, bz);
+        for (const pp of this.padParts) if (pp.userData.x0) pp.position.x = pp.userData.x0 * (1 + (bx - 1) * 0.9);
+        // Numbers and the name ride on the jersey's surface.
+        if (this.numF) this.numF.position.z = 0.169 * bz + 0.002;
+        if (this.numB) this.numB.position.z = -0.161 * bz - 0.002;
+        if (this.nameB) this.nameB.position.z = -0.163 * bz - 0.002;
+        for (const a of this.arms) if (a.sh && !this.lite) a.sh.position.x = a.sd * 0.3 * (1 + (bx - 1) * 0.6);
+      }
     }
     // Colors for this player's kit.
     dress(o) {
@@ -21184,6 +21317,8 @@ void main(){
       if (this._dress === o.key + (toy ? '|toy' : '')) return;
       this._dress = o.key + (toy ? '|toy' : '');
       k.jersey.color.set(o.jersey);
+      // The sheen takes the cloth's own color, so the kit stays saturated instead of washing out.
+      if (k.jersey.sheenColor) k.jersey.sheenColor.set(o.jersey).lerp(new (T().Color)('#ffffff'), 0.35);
       k.jersey.map = o.jerseyMap || null;
       k.jersey.needsUpdate = true;
       k.trim.color.set(o.trim);
@@ -21228,7 +21363,8 @@ void main(){
       if (k.sleeveJ) {
         k.sleeveJ.roughness = k.jersey.roughness;
         k.sleeveJ.normalMap = toyOn ? null : this.toyNorm.jersey;
-        k.jersey.sheen = k.sleeveJ.sheen = toyOn ? 0 : 0.55;
+        k.jersey.sheen = k.sleeveJ.sheen = toyOn ? 0 : 0.35;
+        if (k.sleeveJ.sheenColor) k.sleeveJ.sheenColor.copy(k.jersey.sheenColor);
         k.pants.sheen = toyOn ? 0 : 0.4;
         if (!this.toyNorm.pants) this.toyNorm.pants = k.pants.normalMap;
         k.pants.normalMap = toyOn ? null : this.toyNorm.pants;
@@ -21257,6 +21393,8 @@ void main(){
         this.face.visible = show;
         this.cap.visible = !show;
         this.collar.visible = !o.ref;
+        // Officials wear a plain shirt: no shoulder pads.
+        for (const pp of this.padParts) pp.visible = !o.ref && !o.cap;
         if (o.num !== '' && o.num != null && !o.ref) {
           this.numF.material = numTex(o.num, o.numColor, o.numEdge);
           this.numB.material = this.numF.material;
