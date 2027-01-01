@@ -14287,6 +14287,99 @@ window.GM = window.GM || {};
 
     // A hand: palm, a thumb and the line of the fingers. Gloves get grip texture and a
     // wrist strap instead of a shiny blob.
+    // A limb as a real shape, not a tube: tapered from w0 to w1 with a muscle belly (wm at
+    // fraction bp), round ends, a dark outline, and round shading (lit on top, shadow under).
+    limb(ctx, ax, ay, bx, by, w0, wm, w1, bp, col, H) {
+      const dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy) || 0.001;
+      const ux = dx / L, uy = dy / L, nx = -uy, ny = ux;
+      const mx = ax + dx * bp, my = ay + dy * bp;
+      const th = Math.atan2(ny, nx);
+      const path = () => {
+        ctx.beginPath();
+        ctx.moveTo(ax + nx * w0 / 2, ay + ny * w0 / 2);
+        ctx.quadraticCurveTo(mx + nx * wm * 0.62, my + ny * wm * 0.62, bx + nx * w1 / 2, by + ny * w1 / 2);
+        ctx.arc(bx, by, w1 / 2, th, th - Math.PI, true);
+        ctx.quadraticCurveTo(mx - nx * wm * 0.62, my - ny * wm * 0.62, ax - nx * w0 / 2, ay - ny * w0 / 2);
+        ctx.arc(ax, ay, w0 / 2, th - Math.PI, th - Math.PI * 2, true);
+        ctx.closePath();
+      };
+      path();
+      ctx.fillStyle = col;
+      ctx.fill();
+      ctx.save();
+      ctx.clip();
+      // The side facing up catches the light; the underside falls into shadow.
+      const s = ny < 0 ? 1 : -1;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(0,0,0,0.26)';
+      ctx.lineWidth = wm * 0.5;
+      ctx.beginPath();
+      ctx.moveTo(ax - nx * s * w0 * 0.5, ay - ny * s * w0 * 0.5);
+      ctx.quadraticCurveTo(mx - nx * s * wm * 0.62, my - ny * s * wm * 0.62, bx - nx * s * w1 * 0.5, by - ny * s * w1 * 0.5);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,240,225,0.13)';
+      ctx.lineWidth = wm * 0.18;
+      ctx.beginPath();
+      ctx.moveTo(ax + nx * s * w0 * 0.22, ay + ny * s * w0 * 0.22);
+      ctx.quadraticCurveTo(mx + nx * s * wm * 0.3, my + ny * s * wm * 0.3, bx + nx * s * w1 * 0.2, by + ny * s * w1 * 0.2);
+      ctx.stroke();
+      ctx.restore();
+      path();
+      ctx.strokeStyle = 'rgba(0,0,0,0.42)';
+      ctx.lineWidth = Math.max(0.5, H * 0.007);
+      ctx.stroke();
+    }
+    // A gloved or bare hand with separate fingers wrapped over the palm and a thumb.
+    handReal(ctx, hx, hy, la, H, col, glove) {
+      const s0 = H * 0.033;
+      ctx.save();
+      ctx.translate(hx, hy);
+      ctx.rotate(-la);
+      ctx.lineWidth = Math.max(0.5, H * 0.006);
+      ctx.strokeStyle = 'rgba(0,0,0,0.4)';
+      ctx.fillStyle = col;
+      // Back of the hand.
+      ctx.beginPath();
+      ctx.moveTo(-s0 * 0.62, -s0 * 0.5);
+      ctx.quadraticCurveTo(-s0 * 0.75, s0 * 0.35, -s0 * 0.5, s0 * 0.75);
+      ctx.lineTo(s0 * 0.55, s0 * 0.75);
+      ctx.quadraticCurveTo(s0 * 0.72, s0 * 0.3, s0 * 0.6, -s0 * 0.5);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // Four fingers, curled: each a little capsule.
+      for (let i = 0; i < 4; i++) {
+        const fx = -s0 * 0.42 + i * s0 * 0.29, len = s0 * (i === 0 || i === 3 ? 0.62 : 0.74);
+        ctx.beginPath();
+        ctx.ellipse(fx, s0 * 0.72 + len * 0.42, s0 * 0.15, len * 0.52, 0.08 * (i - 1.5), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      // Thumb along the side.
+      ctx.beginPath();
+      ctx.ellipse(s0 * 0.66, s0 * 0.28, s0 * 0.18, s0 * 0.44, -0.45, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // Knuckles and shading.
+      const g = ctx.createLinearGradient(-s0, 0, s0, 0);
+      g.addColorStop(0, 'rgba(0,0,0,0.25)');
+      g.addColorStop(0.6, 'rgba(0,0,0,0)');
+      g.addColorStop(1, glove ? 'rgba(255,255,255,0.1)' : 'rgba(255,225,200,0.12)');
+      ctx.fillStyle = g;
+      ctx.fillRect(-s0 * 0.8, -s0 * 0.5, s0 * 1.6, s0 * 1.9);
+      if (glove) {
+        // Cuff strap at the wrist.
+        ctx.fillStyle = 'rgba(0,0,0,0.35)';
+        ctx.fillRect(-s0 * 0.66, -s0 * 0.62, s0 * 1.3, s0 * 0.26);
+        ctx.strokeStyle = 'rgba(255,255,255,0.18)';
+        ctx.lineWidth = Math.max(0.4, H * 0.004);
+        ctx.beginPath();
+        ctx.moveTo(-s0 * 0.5, s0 * 0.1);
+        ctx.quadraticCurveTo(0, -s0 * 0.05, s0 * 0.45, s0 * 0.12);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
     hand(ctx, hx, hy, la, H, col, glove, skin) {
       const s0 = H * 0.034;
       ctx.save();
@@ -15888,11 +15981,12 @@ window.GM = window.GM || {};
         }
       }
       // Grass apron and the field.
-      quad([P(x0, -8, 0), P(x1, -8, 0), P(x1, W + 30, 0), P(x0, W + 30, 0)], '#22582e');
+      const natTurf = !GM.F.on || !GM.F.on('toyplayers');
+      quad([P(x0, -8, 0), P(x1, -8, 0), P(x1, W + 30, 0), P(x0, W + 30, 0)], natTurf ? '#2f5228' : '#22582e');
       const fx0 = Math.max(-10, Math.floor(x0 / 5) * 5), fx1 = Math.min(110, x1);
       for (let x = fx0; x < fx1; x += 5) {
         if (x < -10 || x >= 110) continue;
-        quad([P(x, 0), P(x + 5, 0), P(x + 5, W), P(x, W)], Math.floor((x + 10) / 5) % 2 ? '#2f7a3d' : '#2a7136');
+        quad([P(x, 0), P(x + 5, 0), P(x + 5, W), P(x, W)], Math.floor((x + 10) / 5) % 2 ? (natTurf ? '#467636' : '#2f7a3d') : (natTurf ? '#3b6830' : '#2a7136'));
       }
       if (tm) {
         for (const [side, ex] of [['home', -10], ['away', 100]]) {
@@ -15944,9 +16038,17 @@ window.GM = window.GM || {};
       // Turf texture.
       const tp = this.turfPattern(ctx);
       if (tp && tp.setTransform) {
-        const A = P(x0, 0), B = P(x0 + 6, 0), D = P(x0, W);
-        tp.setTransform(new DOMMatrix([(B.x - A.x) / 48, (B.y - A.y) / 48, (D.x - A.x) / 400, (D.y - A.y) / 400, A.x, A.y]));
+        const N = this._patN || 48, yd = this._patYd || 6;
+        const A = P(x0, 0), B = P(x0 + yd, 0), D = P(x0, W), f = yd / W;
+        tp.setTransform(new DOMMatrix([(B.x - A.x) / N, (B.y - A.y) / N, (D.x - A.x) * f / N, (D.y - A.y) * f / N, A.x, A.y]));
         quad([P(Math.max(-10, x0), 0), P(Math.min(110, x1), 0), P(Math.min(110, x1), W), P(Math.max(-10, x0), W)], tp);
+      }
+      // Real grass isn't one flat color: big soft patches of lusher and drier turf.
+      const mp = natTurf && this.turfMacro(ctx);
+      if (mp && mp.setTransform) {
+        const A = P(x0, 0), B = P(x0 + 30, 0), D = P(x0, W), f = 30 / W;
+        mp.setTransform(new DOMMatrix([(B.x - A.x) / 256, (B.y - A.y) / 256, (D.x - A.x) * f / 256, (D.y - A.y) * f / 256, A.x, A.y]));
+        quad([P(x0 - 10, -8), P(x1 + 10, -8), P(x1 + 10, W + 8), P(x0 - 10, W + 8)], mp);
       }
       // Wear between the hashes, puddles in the rain, snow piling up.
       if (this.realistic()) this.turfDetail(ctx, P, quad, x0, x1, wx, now);
@@ -17278,20 +17380,16 @@ window.GM = window.GM || {};
           if (fit) {
             // Knee pad: a raised, stitched pad in the pants, lit on top.
             const kpx = kx + n1 * kw * 0.16, kpy = ky + n2 * kw * 0.16;
+            // A slight bulge under the fabric, not a disc: shadow under it, light on top.
+            ctx.fillStyle = 'rgba(0,0,0,0.12)';
+            ctx.beginPath();
+            ctx.ellipse(kpx - n1 * kw * 0.08, kpy - n2 * kw * 0.08 + kw * 0.1, kw * 0.56, kw * 0.42, thigh, 0, Math.PI * 2);
+            ctx.fill();
             ctx.fillStyle = pants;
             ctx.beginPath();
-            ctx.ellipse(kpx, kpy, kw * 0.7, kw * 0.6, thigh, 0, Math.PI * 2);
+            ctx.ellipse(kpx, kpy, kw * 0.58, kw * 0.46, thigh, 0, Math.PI * 2);
             ctx.fill();
-            ctx.strokeStyle = 'rgba(0,0,0,0.3)';
-            ctx.lineWidth = Math.max(0.5, H * 0.008);
-            ctx.stroke();
-            ctx.strokeStyle = 'rgba(0,0,0,0.16)';
-            ctx.setLineDash([H * 0.012, H * 0.01]);
-            ctx.beginPath();
-            ctx.ellipse(kpx, kpy, kw * 0.52, kw * 0.43, thigh, 0, Math.PI * 2);
-            ctx.stroke();
-            ctx.setLineDash([]);
-            ctx.fillStyle = 'rgba(255,255,255,0.11)';
+            ctx.fillStyle = 'rgba(255,255,255,0.09)';
             ctx.beginPath();
             ctx.ellipse(kpx + n1 * kw * 0.22, kpy + n2 * kw * 0.22 - kw * 0.12, kw * 0.32, kw * 0.18, thigh, 0, Math.PI * 2);
             ctx.fill();
@@ -17329,6 +17427,11 @@ window.GM = window.GM || {};
           }
           // Calf in the sock: muscle at the top, thin at the ankle.
           const c1x = mx, c1y = my;
+          if (fit) {
+            // A calf muscle high on the leg, tapering to a thin ankle.
+            const ck = big ? 1.12 : 1;
+            this.limb(ctx, c1x, c1y, ax, ay - H * 0.012, H * 0.07 * ck, H * 0.084 * ck, H * 0.046 * ck, 0.3, sock, H);
+          } else {
           ctx.strokeStyle = 'rgba(0,0,0,0.38)';
           ctx.lineWidth = H * 0.092;
           ctx.beginPath();
@@ -17346,6 +17449,7 @@ window.GM = window.GM || {};
           ctx.moveTo((c1x + ax) / 2, (c1y + ay) / 2);
           ctx.lineTo(ax, ay - H * 0.01);
           ctx.stroke();
+          }
           ctx.strokeStyle = kit.trim === sock ? kit.jersey : kit.trim;
           ctx.lineWidth = H * 0.014;
           ctx.beginPath();
@@ -17584,8 +17688,16 @@ window.GM = window.GM || {};
           const bare = a.jsw && a.jsw(t).bare;
           const mxa = sx + (ex - sx) * 0.42, mya = sy + (ey - sy) * 0.42;
           // Outline, then a muscled upper arm, a thinner forearm, tape and a glove.
-          ctx.strokeStyle = 'rgba(0,0,0,0.38)';
           const armK = GM.F.on && !GM.F.on('toyplayers') ? 0.8 : 1;
+          if (armK < 1) {
+            // Real arms: a bicep that swells and tapers to the elbow, a forearm that's thick
+            // near the elbow and thin at the wrist.
+            const ak = (big ? 1.14 : slim ? 0.93 : 1) * (who ? Math.sqrt(who.bulk || 1) : 1);
+            const ac = sleeve || skin;
+            this.limb(ctx, mxa, mya, ex, ey, H * 0.066 * ak, H * 0.078 * ak, H * 0.054 * ak, 0.38, ac, H);
+            this.limb(ctx, ex, ey, hx, hy, H * 0.056 * ak, H * 0.064 * ak, H * 0.038 * ak, 0.25, ac, H);
+          } else {
+          ctx.strokeStyle = 'rgba(0,0,0,0.38)';
           ctx.lineWidth = H * 0.098 * armK;
           ctx.beginPath();
           ctx.moveTo(mxa, mya);
@@ -17615,14 +17727,15 @@ window.GM = window.GM || {};
             ctx.lineTo(ex + H * 0.012, ey);
             ctx.stroke();
           }
+          }
           if (big && !sleeve) {
             ctx.fillStyle = '#1b1d22';
             ctx.beginPath();
-            ctx.arc(ex, ey, H * 0.03, 0, Math.PI * 2);
+            ctx.arc(ex, ey, H * (armK < 1 ? 0.024 : 0.03), 0, Math.PI * 2);
             ctx.fill();
           }
           ctx.strokeStyle = '#f2f2ee';
-          ctx.lineWidth = H * (GM.F.on && !GM.F.on('toyplayers') ? 0.05 : 0.066);
+          ctx.lineWidth = H * (GM.F.on && !GM.F.on('toyplayers') ? 0.042 : 0.066);
           ctx.beginPath();
           ctx.moveTo(ex + (hx - ex) * 0.72, ey + (hy - ey) * 0.72);
           ctx.lineTo(ex + (hx - ex) * 0.9, ey + (hy - ey) * 0.9);
@@ -17688,7 +17801,7 @@ window.GM = window.GM || {};
             ctx.stroke();
             ctx.lineCap = 'round';
           }
-          if (H > 26 && (!GM.F.on || !GM.F.on('toyplayers'))) this.hand(ctx, hx, hy, la, H, gc, !!(gloveC && gc === gloveC), skin);
+          if (H > 20 && (!GM.F.on || !GM.F.on('toyplayers'))) this.handReal(ctx, hx, hy, la, H, gc, !!(gloveC && gc === gloveC));
           else {
             ctx.fillStyle = gc;
             ctx.beginPath();
@@ -17817,9 +17930,17 @@ window.GM = window.GM || {};
         const jsNow = a.jsw ? a.jsw(t) : null;
         ctx.fillStyle = jsNow && jsNow.bare ? '#2b2f37' : kit.jersey;
         ctx.fill();
-        // Light from the stadium: bright front, shaded back.
+        // Light from the stadium: bright front, shaded back. White and light jerseys get
+        // soft shading (cloth, not grey armor).
+        const jl = (() => {
+          const m = /^#?([0-9a-f]{6})$/i.exec(kit.jersey || '');
+          if (!m) return 0.5;
+          const v = parseInt(m[1], 16);
+          return (0.299 * (v >> 16) + 0.587 * ((v >> 8) & 255) + 0.114 * (v & 255)) / 255;
+        })();
+        const shK = realBody && jl > 0.62 ? 0.5 : 1;
         const sh = ctx.createLinearGradient(-sw / 2, 0, sw / 2, 0);
-        sh.addColorStop(0, 'rgba(0,0,0,0.32)');
+        sh.addColorStop(0, `rgba(0,0,0,${0.32 * shK})`);
         sh.addColorStop(0.55, 'rgba(0,0,0,0)');
         sh.addColorStop(1, 'rgba(255,255,255,0.12)');
         ctx.fillStyle = sh;
@@ -17828,10 +17949,10 @@ window.GM = window.GM || {};
           // The jersey wraps around a round chest: darker toward the sides, not a flat board.
           ctx.save();
           ctx.clip();
-          ctx.strokeStyle = 'rgba(0,0,0,0.17)';
+          ctx.strokeStyle = `rgba(0,0,0,${0.17 * shK})`;
           ctx.lineWidth = sw * 0.24;
           ctx.stroke();
-          ctx.strokeStyle = 'rgba(0,0,0,0.1)';
+          ctx.strokeStyle = `rgba(0,0,0,${0.1 * shK})`;
           ctx.lineWidth = sw * 0.44;
           ctx.stroke();
           // Chest and side seams.
@@ -17937,7 +18058,7 @@ window.GM = window.GM || {};
           const vg2 = ctx.createLinearGradient(0, -H * 0.33, 0, H * 0.02);
           vg2.addColorStop(0, 'rgba(255,255,255,0.1)');
           vg2.addColorStop(0.6, 'rgba(0,0,0,0)');
-          vg2.addColorStop(1, 'rgba(0,0,0,0.25)');
+          vg2.addColorStop(1, `rgba(0,0,0,${typeof shK === 'number' ? 0.25 * shK : 0.25})`);
           ctx.fillStyle = vg2;
           ctx.save();
           torsoPath();
@@ -18446,8 +18567,61 @@ window.GM = window.GM || {};
     realistic() {
       return !GM.F || !GM.F.on || GM.F.on('realistic') !== false;
     }
+    // Soft patches of lusher and drier grass, tiled over large areas.
+    turfMacro(ctx) {
+      if (this._macro !== undefined) return this._macro;
+      try {
+        const c = document.createElement('canvas');
+        c.width = c.height = 256;
+        const g = c.getContext('2d');
+        for (let i = 0; i < 46; i++) {
+          const x = Math.random() * 256, y = Math.random() * 256, r = 18 + Math.random() * 60;
+          const col = Math.random() < 0.5 ? '120,130,55' : '12,40,14';
+          for (const [ox, oy] of [[0, 0], [256, 0], [-256, 0], [0, 256], [0, -256]]) {
+            const rg = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+            rg.addColorStop(0, `rgba(${col},${(0.05 + Math.random() * 0.07).toFixed(3)})`);
+            rg.addColorStop(1, `rgba(${col},0)`);
+            g.fillStyle = rg;
+            g.fillRect(x + ox - r, y + oy - r, r * 2, r * 2);
+          }
+        }
+        this._macro = ctx.createPattern(c, 'repeat');
+      } catch (e) {
+        this._macro = null;
+      }
+      return this._macro;
+    }
     turfPattern(ctx) {
       if (this._pat !== undefined) return this._pat;
+      if (!GM.F.on || !GM.F.on('toyplayers')) {
+        // Natural grass: thousands of thin blades in mixed greens, with bits of dry thatch,
+        // instead of a flat plastic color.
+        try {
+          const N = 96;
+          const c = document.createElement('canvas');
+          c.width = c.height = N;
+          const g = c.getContext('2d');
+          g.lineCap = 'round';
+          for (let i = 0; i < 2600; i++) {
+            const x = Math.random() * N, y = Math.random() * N, len = 1.5 + Math.random() * 3.5, tilt = (Math.random() - 0.5) * 1.6;
+            const v = Math.random();
+            g.strokeStyle = v < 0.42 ? 'rgba(16,42,14,0.28)' : v < 0.8 ? 'rgba(120,170,85,0.16)' : v < 0.93 ? 'rgba(60,105,40,0.22)' : 'rgba(165,160,90,0.14)';
+            g.lineWidth = 0.6 + Math.random() * 0.5;
+            for (const [ox, oy] of [[0, 0], [N, 0], [0, N], [N, N]]) {
+              g.beginPath();
+              g.moveTo(x - ox, y - oy);
+              g.lineTo(x - ox + tilt, y - oy - len);
+              g.stroke();
+            }
+          }
+          this._patN = N;
+          this._patYd = 2.5;
+          this._pat = ctx.createPattern(c, 'repeat');
+          return this._pat;
+        } catch (e) {
+          /* fall back to the plain tile */
+        }
+      }
       try {
         const c = document.createElement('canvas');
         c.width = c.height = 48;
@@ -18857,8 +19031,9 @@ window.GM = window.GM || {};
       ctx.globalCompositeOperation = 'soft-light';
       const tint = lt === 'day' ? '255,196,130' : lt === 'dusk' ? '255,150,90' : '120,150,230';
       const cg = ctx.createRadialGradient(w / 2, h * 0.55, 0, w / 2, h * 0.55, Math.max(w, h) * 0.7);
-      cg.addColorStop(0, `rgba(${tint},0.26)`);
-      cg.addColorStop(1, 'rgba(20,24,40,0.3)');
+      const soft = (!GM.F.on || !GM.F.on('toyplayers'));
+      cg.addColorStop(0, `rgba(${tint},${soft ? 0.12 : 0.26})`);
+      cg.addColorStop(1, `rgba(20,24,40,${soft ? 0.24 : 0.3})`);
       ctx.fillStyle = cg;
       ctx.fillRect(0, 0, w, h);
       // Bloom and anamorphic streaks from the light towers.
@@ -18870,14 +19045,14 @@ window.GM = window.GM || {};
           if (L1.zc < 2 || L1.x < -60 || L1.x > w + 60) continue;
           const r = L1.k * 18;
           const g = ctx.createRadialGradient(L1.x, L1.y, 0, L1.x, L1.y, r);
-          g.addColorStop(0, 'rgba(255,245,215,0.35)');
+          g.addColorStop(0, `rgba(255,245,215,${soft ? 0.16 : 0.35})`);
           g.addColorStop(1, 'rgba(255,245,215,0)');
           ctx.fillStyle = g;
           ctx.fillRect(L1.x - r, L1.y - r, r * 2, r * 2);
           const sl = Math.min(w * 0.35, L1.k * 60);
           const sg = ctx.createLinearGradient(L1.x - sl, 0, L1.x + sl, 0);
           sg.addColorStop(0, 'rgba(140,180,255,0)');
-          sg.addColorStop(0.5, 'rgba(190,215,255,0.28)');
+          sg.addColorStop(0.5, `rgba(190,215,255,${soft ? 0.08 : 0.28})`);
           sg.addColorStop(1, 'rgba(140,180,255,0)');
           ctx.fillStyle = sg;
           ctx.fillRect(L1.x - sl, L1.y - 1, sl * 2, 2);
@@ -18893,7 +19068,7 @@ window.GM = window.GM || {};
           for (let i = 0; i < im.data.length; i += 4) {
             const v = Math.random() < 0.5 ? 0 : 255;
             im.data[i] = im.data[i + 1] = im.data[i + 2] = v;
-            im.data[i + 3] = Math.random() * 22;
+            im.data[i + 3] = Math.random() * (soft ? 12 : 22);
           }
           g.putImageData(im, 0, 0);
           this._grain = ctx.createPattern(c, 'repeat');
@@ -18903,7 +19078,9 @@ window.GM = window.GM || {};
       }
       if (this._grain && this._grain.setTransform) {
         ctx.globalCompositeOperation = 'source-over';
-        this._grain.setTransform(new DOMMatrix().translate(Math.floor(Math.random() * 160), Math.floor(Math.random() * 160)));
+        // One grain speck per screen pixel: fine film grain, not chunky speckles on phones.
+        const gs = soft ? 1 / (this.dpr || 1) : 1;
+        this._grain.setTransform(new DOMMatrix().translate(Math.floor(Math.random() * 160), Math.floor(Math.random() * 160)).scale(gs));
         ctx.fillStyle = this._grain;
         ctx.fillRect(0, 0, w, h);
       }
@@ -18918,7 +19095,7 @@ window.GM = window.GM || {};
       ctx.fillRect(0, 0, this.w, this.h);
       // A soft wash from the stadium lights.
       const l = ctx.createLinearGradient(0, 0, 0, this.h);
-      l.addColorStop(0, lt === 'day' ? 'rgba(255,248,220,0.1)' : 'rgba(255,250,235,0.06)');
+      l.addColorStop(0, (!GM.F.on || !GM.F.on('toyplayers')) ? (lt === 'day' ? 'rgba(255,248,220,0.03)' : 'rgba(255,250,235,0.02)') : lt === 'day' ? 'rgba(255,248,220,0.1)' : 'rgba(255,250,235,0.06)');
       l.addColorStop(0.5, 'rgba(255,250,235,0)');
       ctx.fillStyle = l;
       ctx.fillRect(0, 0, this.w, this.h);
@@ -18959,14 +19136,14 @@ window.GM = window.GM || {};
       }
       // Grass stripes.
       for (let x = -10; x < 110; x += 5) {
-        ctx.fillStyle = Math.floor((x + 10) / 5) % 2 ? '#2f7a3d' : '#2b7238';
+        ctx.fillStyle = Math.floor((x + 10) / 5) % 2 ? (!GM.F.on || !GM.F.on('toyplayers') ? '#467636' : '#2f7a3d') : (!GM.F.on || !GM.F.on('toyplayers') ? '#3b6830' : '#2b7238');
         ctx.fillRect(X(x), Y(0), 5 * sc + 1, W * sc);
       }
       if (real) {
         // Turf texture that moves with the camera.
         const pat = this.turfPattern(ctx);
         if (pat && pat.setTransform) {
-          pat.setTransform(new DOMMatrix().translate(X(0), Y(0)).scale(sc / 6));
+          pat.setTransform(new DOMMatrix().translate(X(0), Y(0)).scale((sc * (this._patYd || 6)) / (this._patN || 48)));
           ctx.fillStyle = pat;
           ctx.fillRect(X(-10), Y(0), 120 * sc, W * sc);
         }
