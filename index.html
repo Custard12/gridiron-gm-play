@@ -34953,7 +34953,7 @@ void main(){
       }
       this.lowE = null;
       // Career games: a chase camera right behind your player.
-      if (this.rec && this.rec.careerPid && !this.broadcastCam && this.players && this.mode !== 'between' && this.mode !== 'over') {
+      if (this.rec && this.rec.careerPid && this.playerCam && this.players && this.mode !== 'between' && this.mode !== 'over') {
         const me = this.players.find((o) => this.mine(o));
         let f = me;
         // A quarterback's camera goes with the ball once it's out of his hands.
@@ -35232,7 +35232,7 @@ void main(){
         f.start = null;
         const car = this.carrier || (this.ball && this.ball.held === this.qb && this.mode === 'live' ? this.qb : null);
         this.scene.carrier = car ? car.a : null;
-        this.scene.tagPid = this.rec.careerPid && !this.broadcastCam ? this.rec.careerPid : car && car !== this.qb && this.mode === 'live' ? car.p.pid : null;
+        this.scene.tagPid = this.rec.careerPid ? this.rec.careerPid : car && car !== this.qb && this.mode === 'live' ? car.p.pid : null;
         if (this.mode === 'live' && this.carrier && this.carrier.diving && this.carrier.a.dive == null) {
           this.carrier.a.dive = f.t + 0.05;
           if (this.tape) this.tape.diveT = (performance.now() - this.tape.t0) / 1000 + 0.05;
@@ -35849,9 +35849,9 @@ void main(){
   RA.retroCam = () => {
     const r = cur();
     if (!r) return;
-    r.broadcastCam = !r.broadcastCam;
+    r.playerCam = !r.playerCam;
     r.chase = null;
-    r.flash(r.broadcastCam ? 'BROADCAST CAM' : 'PLAYER CAM');
+    r.flash(r.playerCam ? 'PLAYER CAM' : 'RETRO CAM');
   };
   RA.retroStopMeter = () => cur() && cur().stopMeter();
   RA.retroUp = () => {
