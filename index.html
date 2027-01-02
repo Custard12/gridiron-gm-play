@@ -23538,7 +23538,8 @@ void main(){
       cam.position.set(rig.cx, rig.cz, rig.cy);
       cam.lookAt(rig.tx, rig.tz || 0, rig.ty);
       const dist = Math.hypot(rig.cx - rig.tx, rig.cy - rig.ty, rig.cz - (rig.tz || 0)) || 1;
-      this.focusDist = dist;
+      this.focusDist = rig.focus || dist;
+      this.apOver = rig.aperture || null;
       // A little tighter than the drawn field's framing: players fill more of the screen,
       // the way a TV broadcast frames the play.
       const tight = ['sideline', 'madden', 'high'].includes(f.lastShot) ? 0.84 : 1;
@@ -24827,7 +24828,7 @@ void main(){
       this.postActive = !!this.post && (this.tier || 0) < 2 && (!GM.F.on || GM.F.on('tvlook'));
       if (this.postActive) {
         try {
-          const lk = { ...(LOOK[lt] || LOOK.night), dof: (this.tier || 0) < 1 && (!GM.F.on || GM.F.on('tvlook')), ao: (this.tier || 0) < 1, mb: (this.tier || 0) < 1 && !this._cut, focus: this.focusDist || 50, aperture: this.focusDist < 22 ? 9 : 5 };
+          const lk = { ...(LOOK[lt] || LOOK.night), dof: (this.tier || 0) < 1 && (!GM.F.on || GM.F.on('tvlook')), ao: (this.tier || 0) < 1, mb: (this.tier || 0) < 1 && !this._cut, focus: this.focusDist || 50, aperture: this.apOver || (this.focusDist < 22 ? 9 : 5) };
           if (window.GM_LOOK) Object.assign(lk, window.GM_LOOK);
           this.post.render(this.scene, this.camera, now, lk, (this.tier || 0) < 1);
         } catch (err) {
@@ -34537,7 +34538,7 @@ void main(){
     mount() {
       const t = this.team(this.side), o = this.team(this.opp);
       $('#main').innerHTML = `<div class="retro">
-        <div class="rb-top"><button class="btn ghost sm" data-act="retroQuit">Back to front office</button><span class="muted small">Retro mode · ${esc(t.abbr)} ${this.side === 'home' ? 'vs' : 'at'} ${esc(o.abbr)}</span><button class="btn sm" data-act="retroFull" title="Full screen (F)">⛶ Full screen</button></div>
+        <div class="rb-top"><button class="btn ghost sm" data-act="retroQuit">Back to front office</button><span class="muted small">Retro mode · ${esc(t.abbr)} ${this.side === 'home' ? 'vs' : 'at'} ${esc(o.abbr)}</span>${this.rec.careerPid ? '<button class="btn sm" data-act="retroCam" title="Camera (C)">🎥 Camera</button>' : ''}<button class="btn sm" data-act="retroFull" title="Full screen (F)">⛶ Full screen</button></div>
         <div class="rb-board" id="rbBoard"></div>
         <div class="rb-stage field-wrap" id="fieldWrap"><canvas id="fieldCv" aria-label="Field"></canvas><div class="rb-msg" id="rbMsg"></div><div class="rb-flash" id="rbFlash"></div><div class="rb-meter" id="rbMeter" hidden><i></i><b></b></div></div>
         <div class="rb-pad" id="rbPad"></div>
@@ -34604,6 +34605,7 @@ void main(){
         if (down && k === 'shift') this.dive();
         if (down && k === 'enter' && this.mode === 'presnap') this.snap();
         if (down && k === 'f' && !e.repeat && e.target === document.body) this.fullscreen();
+        if (down && k === 'c' && !e.repeat && e.target === document.body && this.rec.careerPid) RA.retroCam();
       };
       window.addEventListener('keydown', this.onKey);
       window.addEventListener('keyup', this.onKey);
@@ -34919,6 +34921,26 @@ void main(){
         return { cx: this.lowE.x - this.dir * 4, cy: Math.min(FW + 12, this.lowE.y + 16), cz: 3.6, tx: this.lowE.x, ty: this.lowE.y, tz: 1.2, visible: 20, x0: this.lowE.x - 30, x1: this.lowE.x + 30 };
       }
       this.lowE = null;
+      // Career games: a chase camera right behind your player.
+      if (this.rec && this.rec.careerPid && !this.broadcastCam && this.players && this.mode !== 'between' && this.mode !== 'over') {
+        const me = this.players.find((o) => this.mine(o));
+        let f = me;
+        // A quarterback's camera goes with the ball once it's out of his hands.
+        if (me && me === this.qb && this.mode !== 'presnap') {
+          if (b && b.flight) f = { x: b.x, y: b.y };
+          else if (this.carrier && this.carrier !== me) f = this.carrier;
+        }
+        if (f) {
+          const fx = f.x, fy = f.y;
+          const e = (this.chase = this.chase || { x: fx, y: fy });
+          const k = this.mode === 'presnap' ? 0.2 : 0.12;
+          e.x += (fx - e.x) * k;
+          e.y += (fy - e.y) * k;
+          const back = this.mode === 'presnap' ? 8 : 7;
+          return { cx: this.X(e.x - back), cy: e.y + (MID - e.y) * 0.15, cz: this.mode === 'presnap' ? 5 : 4.2, tx: this.X(e.x + 6), ty: e.y + (MID - e.y) * 0.1, tz: 1.1, focus: Math.hypot(back, this.mode === 'presnap' ? 5 : 4.2) + 1, aperture: 2.5, visible: 24, x0: this.X(e.x) - 60, x1: this.X(e.x) + 60 };
+        }
+      }
+      this.chase = null;
       let want = this.X((this.los || 25) + 9);
       if (b && this.mode !== 'presnap') {
         if (b.flight) want = this.X((b.flight.x1 + b.x) / 2);
@@ -35179,7 +35201,7 @@ void main(){
         f.start = null;
         const car = this.carrier || (this.ball && this.ball.held === this.qb && this.mode === 'live' ? this.qb : null);
         this.scene.carrier = car ? car.a : null;
-        this.scene.tagPid = car && car !== this.qb && this.mode === 'live' ? car.p.pid : null;
+        this.scene.tagPid = this.rec.careerPid && !this.broadcastCam ? this.rec.careerPid : car && car !== this.qb && this.mode === 'live' ? car.p.pid : null;
         if (this.mode === 'live' && this.carrier && this.carrier.diving && this.carrier.a.dive == null) {
           this.carrier.a.dive = f.t + 0.05;
           if (this.tape) this.tape.diveT = (performance.now() - this.tape.t0) / 1000 + 0.05;
@@ -35793,6 +35815,13 @@ void main(){
     if (r && r.mode === 'replay' && r.field) r.field.skip();
   };
   RA.retroFull = () => cur() && cur().fullscreen();
+  RA.retroCam = () => {
+    const r = cur();
+    if (!r) return;
+    r.broadcastCam = !r.broadcastCam;
+    r.chase = null;
+    r.flash(r.broadcastCam ? 'BROADCAST CAM' : 'PLAYER CAM');
+  };
   RA.retroStopMeter = () => cur() && cur().stopMeter();
   RA.retroUp = () => {
     const r = cur();
