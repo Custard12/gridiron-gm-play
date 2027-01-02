@@ -14879,6 +14879,17 @@ window.GM = window.GM || {};
       // Once he's hit, his momentum carries him a little further and then he's down: no
       // more running on after the tackle.
       const cf0 = c.fn;
+      // How he goes down depends on where the hit comes from: met head-on he's wrapped up and
+      // driven back or spun to the turf; from the side or behind his legs are taken and he
+      // stumbles forward, or he's dragged down to his knees. Big hits knock him off his feet.
+      const q0 = cf0(Math.max(0, at - 0.06));
+      let cdx = hit.x - q0.x, cdy = hit.y - q0.y;
+      const cdl = Math.hypot(cdx, cdy);
+      if (cdl > 0.05) { cdx /= cdl; cdy /= cdl; } else { cdx = -Math.cos(ang); cdy = -Math.sin(ang); }
+      const adx = -Math.cos(ang), ady = -Math.sin(ang);
+      const dot = cdx * adx + cdy * ady, rk = Math.random();
+      let kind = big ? 'hit' : dot < -0.4 ? (rk < 0.6 ? 'wrap' : 'twist') : dot > 0.4 ? (rk < 0.55 ? 'drag' : 'low') : rk < 0.45 ? 'low' : rk < 0.8 ? 'twist' : 'wrap';
+      if (window.GM_TKKIND) kind = window.GM_TKKIND;
       if (big) {
         const bx = -Math.cos(ang), by = -Math.sin(ang), push = U.rf(1.4, 2.2);
         const h0 = cf0(at);
@@ -14889,6 +14900,14 @@ window.GM = window.GM || {};
         };
         const lift0 = c.lift;
         c.lift = (t) => (t > at && t < at + 0.09 ? Math.sin(((t - at) / 0.09) * Math.PI) * 0.55 : lift0 ? lift0(t) : 0);
+      } else if (K !== 'sack' && (kind === 'low' || kind === 'wrap')) {
+        // Legs taken, he stumbles on a step or two; wrapped up head-on, he's pushed back a bit.
+        const h0 = cf0(at), d = kind === 'low' ? 1.3 : 0.6, ux = kind === 'low' ? cdx : adx, uy = kind === 'low' ? cdy : ady;
+        c.fn = (t) => {
+          if (t <= at) return cf0(t);
+          const k = 1 - Math.exp(-(t - at) / 0.05);
+          return { x: h0.x + ux * d * k, y: h0.y + uy * d * k };
+        };
       } else if (K !== 'sack') {
         c.fn = (t) => (t <= at ? cf0(t) : cf0(at + 0.05 * (1 - Math.exp(-(t - at) / 0.05))));
       }
@@ -14914,11 +14933,11 @@ window.GM = window.GM || {};
         ddx /= dl;
         ddy /= dl;
       }
-      if (big) {
-        ddx = -Math.cos(ang);
-        ddy = -Math.sin(ang);
+      if (kind === 'hit' || kind === 'wrap' || kind === 'twist') {
+        ddx = adx;
+        ddy = ady;
       }
-      scene.tackle = { at, carrier: c, tackler: tk, dx: ddx, dy: ddy, pile: [], big };
+      scene.tackle = { at, carrier: c, tackler: tk, dx: ddx, dy: ddy, ax: adx, ay: ady, pile: [], big, kind };
       // A couple of teammates pile in behind the tackler.
       const near = foes.filter((a) => a !== tk).sort((m, n) => { const pm = m.fn(1), pn = n.fn(1); return Math.hypot(pm.x - hit.x, pm.y - hit.y) - Math.hypot(pn.x - hit.x, pn.y - hit.y); }).slice(0, 2);
       if (this.real15 && this.real15() && K !== 'sack') scene.tackle.pile = near.slice(0, U.ri(1, 2));
@@ -23504,15 +23523,14 @@ void main(){
       // Falls: tackles, piles, dives, lying on the turf, getting up.
       let fall = 0, fallYaw = yaw;
       const tk = s.tackle;
+      const M = tk && !ref && !bench && e.kind === 'p' && (a === tk.carrier || a === tk.tackler || (tk.pile && tk.pile.includes(a))) ? this.tkMove(a, tk, t, s) : null;
+      const rose = this.f._rose && this.f._rose.s !== s && this.f._rose.set.has(a.side + a.role);
       if (a.dive != null && t > a.dive - 0.05) fall = smooth((t - (a.dive - 0.05)) / 0.07) * 1.45;
-      else if (a.getUp && this.f.start != null && performance.now() < this.f.start && this.f.preK < 0.2) fall = (1 - smooth(this.f.preK / 0.2)) * 1.45;
+      else if (a.getUp && !rose && this.f.start != null && performance.now() < this.f.start && this.f.preK < 0.2) fall = (1 - smooth(this.f.preK / 0.2)) * 1.45;
       else if (a.pose === 'lying') fall = (a.rise ? 1 - smooth((t - a.rise) / 0.12) : 1) * 1.5;
-      else if (tk && !ref && !bench && tk.pile && tk.pile.includes(a) && t > tk.at + 0.05) {
-        fall = smooth((t - tk.at - 0.05) / 0.1) * 1.2;
-        fallYaw = Math.atan2(tk.dx, tk.dy) + (tk.pile.indexOf(a) ? 0.5 : -0.5);
-      } else if (tk && !ref && !bench && (a === tk.carrier || a === tk.tackler)) {
-        fall = smooth((t - tk.at - (a === tk.tackler ? 0.015 : 0)) / 0.09) * 1.42;
-        fallYaw = Math.atan2(tk.dx, tk.dy);
+      else if (M) {
+        fall = M.fall;
+        fallYaw = M.fallYaw;
       }
       if (fall === 0 && a.downAt != null && t > a.downAt && !ref && !bench) {
         // Beaten in the open field: dove at a hurdler's legs, or stiff-armed onto his back.
@@ -23774,8 +23792,32 @@ void main(){
         }
         chin = -0.45 * fk;
       }
+      // The tackle itself: his own moves for this kind of tackle, and getting back up.
+      if (M && M.active) {
+        let th = M.th, kn = M.kn, ar = M.arm, ln = M.lean;
+        if (M.rise > 0) {
+          // Back up after the whistle: off his back he sits up first, off his front he pushes up
+          // onto his hands, gets his knees under him, then stands.
+          const r = M.rise, onBack = Math.cos(yaw + M.yawAdd - fallYaw) < 0;
+          const hk = smooth((r - 0.2) / 0.3) * (1 - smooth((r - 0.72) / 0.28)), pk = 1 - smooth((r - 0.5) / 0.3);
+          th = [1.45 * hk, 1.15 * hk];
+          kn = [2.1 * hk, 1.85 * hk];
+          const push = onBack ? [-0.35, 0.35, 0.45] : [1.55, 0.12, 0.35];
+          ar = [push.map((x) => x * pk), push.map((x) => x * pk)];
+          ln = onBack ? 1.05 * hk : 0.5 * hk;
+        }
+        if (th) for (let i = 0; i < 2; i++) {
+          thigh[i] = lerp(thigh[i], th[i], M.w);
+          knee[i] = lerp(knee[i], kn[i], M.w);
+        }
+        for (let i = 0; i < 2; i++) if (ar && ar[i] && !(i === 1 && carrying && !M.rise)) arm[i] = ar[i];
+        if (ln != null) lean = ln;
+        // Flat on the turf: no bend at the waist left over from the strike.
+        else if (!M.rise) lean = lerp(lean, 0.05, clamp(M.fall / 1.3, 0, 1));
+        if (M.nod != null) chin = M.nod;
+      }
       // After the whistle: hands on hips, hands on knees, a clap, a point, the playmaker celebrating.
-      const over = this.f.t >= 0.985 && this.f.start != null && !ref && !bench && !e.coach && fall < 0.3 && !(s && (s.custom || s.pregame));
+      const over = this.f.t >= 0.985 && this.f.start != null && !ref && !bench && !e.coach && fall < 0.3 && !(M && M.active && M.fall > 0.02) && !(s && (s.custom || s.pregame));
       let after = null;
       if (over) {
         const r0 = s.r || {};
@@ -23898,7 +23940,7 @@ void main(){
         };
       }
       // A spin move: all the way around in a blink.
-      let yawOut = yaw;
+      let yawOut = yaw + (M ? M.yawAdd : 0);
       if (a.spins && !ref && !bench) for (const sp of a.spins) if (t > sp && t < sp + 0.08) yawOut += smooth((t - sp) / 0.08) * Math.PI * 2 * ((a.i || 0) % 2 ? 1 : -1);
       // Jukes and hard cuts: lean into the sideways push, plant foot out wide.
       const lat = st.lat || 0;
@@ -23925,8 +23967,160 @@ void main(){
       const P = { bank, nod, thigh, knee, toe, hipH, spread, lean, arm, look, roll, tor, yaw: yawOut, fall, fallYaw, lift: (a.lift ? a.lift(t) : 0) + (hipH != null && running ? 0 : bounce) + sink, twist: running ? Math.sin(ph) * (big ? 0.1 : 0.14) * stride : 0 };
       // The real body plays a motion-captured sprint on straight-ahead running (not in a backpedal,
       // a shuffle, a juke or going down); arms still doing the swing join in.
-      P.run = running && !back && !toyLegs && fall < 0.05 && !juking && !(a.hurdles && a.hurdles.some((h) => t > h && t < h + 0.08)) ? { ph, w: clamp((v - 2.2) / 2.5, 0, 1) * 0.9, free: runArms ? [arm[0] === runArms[0], arm[1] === runArms[1]] : [false, false], lift: 0 } : null;
+      P.run = running && !back && !toyLegs && fall < 0.05 && !(M && M.active) && !juking && !(a.hurdles && a.hurdles.some((h) => t > h && t < h + 0.08)) ? { ph, w: clamp((v - 2.2) / 2.5, 0, 1) * 0.9, free: runArms ? [arm[0] === runArms[0], arm[1] === runArms[1]] : [false, false], lift: 0 } : null;
       return this.ease(st, P, running, kickK > 0 && kickK < 1, throwing, now);
+    }
+    // A tackle, move by move, in seconds from the hit. The tackler sinks his hips, strikes and
+    // wraps up (or leaves his feet for the legs); the carrier is knocked off his feet, driven back,
+    // spun down, stumbles when his legs are taken, or buckles to his knees. Bodies tip slowly, then
+    // drop quickly to the turf with a small bounce. After the whistle they get back up.
+    tkMove(a, tk, t, s) {
+      const f = this.f, D = (s.dur || 2600) / 1000, nowp = performance.now();
+      const sec = f._overAt && t >= 0.985 ? (0.985 - tk.at) * D + (nowp - f._overAt) / 1000 : (t - tk.at) * D;
+      const car = a === tk.carrier, tkl = a === tk.tackler;
+      const kind = tk.kind || (tk.big ? 'hit' : 'wrap');
+      const seed = (((tk.carrier && tk.carrier.i) || 0) * 0.37 + tk.at * 17) % 1;
+      const sg = seed > 0.5 ? 1 : -1;
+      const fy = Math.atan2(tk.dx, tk.dy);
+      const tip = (t0, dur, to) => {
+        const u = (sec - t0) / dur;
+        if (u <= 0) return 0;
+        if (u < 1) return to * u * u;
+        const b = u - 1;
+        return to - (b < 0.35 ? Math.sin((b / 0.35) * Math.PI) * 0.09 : 0);
+      };
+      const ss = (x) => smooth(clamp(x, 0, 1));
+      const M = { fall: 0, fallYaw: fy, yawAdd: 0, th: null, kn: null, arm: null, lean: null, nod: null, w: 1, rise: 0, active: sec > -0.18 };
+      let land = 0.6, fl = 1.45;
+      if (!car && !tkl) {
+        // Piling on: in on top a beat later, and first off the pile.
+        const ix = tk.pile.indexOf(a);
+        M.fall = tip(0.18 + ix * 0.1, 0.32, 1.25);
+        M.fallYaw = fy + (ix ? 0.5 : -0.5);
+        M.active = sec > 0.18;
+        land = 0.5 + ix * 0.1;
+        fl = 1.25;
+        M.w = 0;
+      } else if (car) {
+        const free = [1.7, 0.35, 0.5];
+        if (kind === 'hit') {
+          // Knocked off his feet: legs fly out from under him, head snaps back, arm flung out.
+          const k = ss(sec / 0.15);
+          M.fall = tip(0.02, 0.34, 1.5);
+          const st = ss((sec - 0.4) / 0.3);
+          M.th = [lerp(0.95 * k, 0.55, st), lerp(0.7 * k, 0.25, st)];
+          M.kn = [lerp(0.35, 1.25, st), lerp(0.8, 0.45, st)];
+          M.arm = [[2.5, 0.35, 1.0], null];
+          M.nod = sec < 0.3 ? -0.55 * Math.sin(clamp(sec / 0.3, 0, 1) * Math.PI) : -0.15;
+          land = 0.36;
+          fl = 1.5;
+        } else if (kind === 'wrap') {
+          // Wrapped up head-on: knees buckle, bent over the tackler, driven back onto his hip.
+          const k1 = ss(sec / 0.2), k2 = ss((sec - 0.15) / 0.5);
+          M.th = [0.35 * k1 + 0.3 * k2, 0.5 * k1 + 0.2 * k2];
+          M.kn = [0.8 * k1 + 0.3 * k2, 1.0 * k1];
+          M.lean = lerp(0.35 * k1, 0, k2);
+          M.fall = tip(0.15, 0.5, 1.45);
+          M.yawAdd = sg * 0.6 * k2;
+          M.arm = [[1.3, 0.6, 0.7], null];
+          land = 0.65;
+        } else if (kind === 'low') {
+          // Legs taken: he stumbles on, leaning further and reaching out, then goes down face first
+          // with his feet trailing behind him.
+          const k = ss((sec - 0.12) / 0.2);
+          M.w = k;
+          M.th = [-0.15, 0.05];
+          M.kn = [1.2, 0.8];
+          M.lean = (0.2 + 0.7 * ss(sec / 0.3)) * (1 - ss((sec - 0.3) / 0.3));
+          M.arm = [[lerp(0.8, 1.85, ss(sec / 0.3)), 0.2, 0.45], null];
+          M.fall = tip(0.22, 0.42, 1.52);
+          M.nod = -0.5 * ss((sec - 0.2) / 0.3);
+          land = 0.64;
+          fl = 1.52;
+        } else if (kind === 'drag') {
+          // Pulled down from behind: knees give first, then he falls forward onto his hands.
+          const k1 = ss(sec / 0.28);
+          M.th = [0.1 * k1, 0.2 * k1];
+          M.kn = [1.9 * k1, 1.75 * k1];
+          M.lean = 0.3 * k1 * (1 - ss((sec - 0.35) / 0.35));
+          M.fall = tip(0.3, 0.42, 1.45);
+          M.arm = sec > 0.25 ? [free, null] : null;
+          M.nod = -0.4 * ss((sec - 0.3) / 0.3);
+          land = 0.72;
+        } else {
+          // Spun to the turf: turned around by the tackle, he lands on his side.
+          const k = ss(sec / 0.55);
+          M.yawAdd = sg * 1.7 * k;
+          M.fall = tip(0.08, 0.52, 1.45);
+          M.th = [0.5 * k, 0.15 * k];
+          M.kn = [0.9 * k, 0.4 * k];
+          M.arm = [[2.2, 0.4, 1.1], null];
+          land = 0.6;
+        }
+      } else {
+        // The tackler: his own line into the ball carrier, whichever way that is.
+        if (tk._ty == null) {
+          const p0 = tk.tackler.fn(Math.max(0, tk.at - 0.05)), p1 = tk.carrier.fn(tk.at);
+          tk._ty = Math.hypot(p1.x - p0.x, p1.y - p0.y) > 0.05 ? Math.atan2(p1.x - p0.x, p1.y - p0.y) : Math.atan2(tk.ax || tk.dx, tk.ay || tk.dy);
+        }
+        M.fallYaw = tk._ty;
+        const wrapA = [1.5, 1.55, 0.1];
+        if (sec < 0) {
+          // The last step: hips sink, head up, arms cocked, then they shoot.
+          const kb = ss((sec + 0.16) / 0.1);
+          M.th = [0.75 * kb, 0.55 * kb];
+          M.kn = [1.2 * kb, 0.95 * kb];
+          M.lean = 0.75;
+          const a0 = sec > -0.05 ? [1.6, 0.5, 0.25] : [0.8, 1.5, 0.5];
+          M.arm = [a0, a0];
+          M.w = kind === 'low' ? 0 : 0.65;
+        } else {
+          M.arm = [wrapA, wrapA];
+          // Feet keep driving until he goes down.
+          const drive = (t1) => {
+            if (sec < t1) {
+              const c = Math.sin(sec * 28);
+              M.th = [0.6 + 0.35 * c, 0.6 - 0.35 * c];
+              M.kn = [1.0 - 0.3 * c, 1.0 + 0.3 * c];
+              M.lean = 0.8;
+            } else {
+              M.th = [0.25, 0.1];
+              M.kn = [0.5, 0.35];
+            }
+          };
+          if (kind === 'hit') { drive(0.06); M.fall = tip(0.05, 0.38, 1.45); land = 0.43; }
+          else if (kind === 'wrap') { drive(0.18); M.fall = tip(0.17, 0.5, 1.45); M.yawAdd = sg * 0.35 * ss((sec - 0.15) / 0.5); land = 0.67; }
+          else if (kind === 'drag') { drive(0.32); M.fall = tip(0.34, 0.45, 1.4); land = 0.8; fl = 1.4; }
+          else if (kind === 'twist') { drive(0.1); M.fall = tip(0.1, 0.5, 1.4); M.yawAdd = sg * 1.0 * ss(sec / 0.5); land = 0.6; fl = 1.4; }
+        }
+        if (kind === 'low') {
+          // Leaves his feet for the legs: full out, arms reaching, then wrapped around the shins.
+          M.fall = tip(-0.14, 0.26, 1.5);
+          M.th = [0.1, 0.0];
+          M.kn = [0.2, 0.4];
+          M.w = ss((sec + 0.14) / 0.1);
+          M.arm = sec < 0 ? [[2.8, 0.15, 0.3], [2.8, 0.15, 0.3]] : [[2.3, 1.1, 0.15], [2.3, 1.1, 0.15]];
+          M.lean = null;
+          land = 0.12;
+          fl = 1.5;
+        }
+      }
+      // Back up after the whistle: the tackler first, the pile before him, the runner last.
+      const riseAt = land + (car ? 1.9 : tkl ? 1.2 : 0.7) + seed * 0.3;
+      if (f._overAt && sec > riseAt) {
+        const r = clamp((sec - riseAt) / 1.1, 0, 1);
+        M.rise = r;
+        M.fall = fl * (1 - ss((r - 0.3) / 0.7));
+        M.w = 1;
+        M.nod = null;
+        if (r >= 1) {
+          M.active = false;
+          M.fall = 0;
+          f._rose = f._rose && f._rose.s === s ? f._rose : { s, set: new Set() };
+          f._rose.set.add(a.side + a.role);
+        }
+      }
+      return M;
     }
     // Blend toward the new pose instead of snapping: a runner pulling up, a lineman coming out of
     // his stance, arms going from the swing to a catch all move through the in-between.
@@ -24030,6 +24224,8 @@ void main(){
     frame(now, s, t, ball, rig) {
       const THREE = T();
       const f = this.f;
+      this._s = s;
+      this._t = t;
       if (!this.built || (f.teams && this.key !== f.teams.home.abbr + f.teams.away.abbr)) {
         if (this.built) this.rebuild();
         this.build();
@@ -24124,6 +24320,7 @@ void main(){
         r.dress(this.kitFor(e, a, t));
         const P = this.poseFor(e, a, s, t, now, ballP);
         r.pose(P);
+        r._a = a;
         r.root.position.set(e.p.x, 0, e.p.y);
         // Electric football: while the board is on, every figure shakes, wobbles and hops on its base.
         if (r.toy && this.f.toyActive) {
