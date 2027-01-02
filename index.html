@@ -21121,7 +21121,7 @@ void main(){
       if (!lite) head.scale.setScalar(1.08);
       torso.add(head);
       const hel = (this.helmet = new THREE.Group());
-      hel.scale.set(0.95, 1, 1.14);
+      hel.scale.set(0.95, 1, 1.08);
       head.add(hel);
       const shell = mesh(lite ? g.sphereLo : g.helmetShell, this.mat.helmet);
       shell.scale.setScalar(0.162);
@@ -23381,7 +23381,9 @@ void main(){
           if (r.head) r.head.scale.setScalar(1.32);
         } else {
           r.body.scale.set(B.g, B.h, B.g * 0.97);
-          if (r.head) r.head.scale.setScalar(1);
+          // Helmets are all about the same size on real players: a 320-pound tackle doesn't wear a
+          // helmet a third bigger than a cornerback's. Undo the body's girth on the head.
+          if (r.head) r.head.scale.set(0.93 / B.g, 0.97 / B.h, 0.93 / (B.g * 0.97));
         }
         // A jersey in his hands after the swap.
         if (!r.lite) {
@@ -23569,7 +23571,7 @@ void main(){
       const seed = ((pl ? pl.pid : (a.i || 0) * 31) * 2654435761) >>> 0;
       const r1 = (seed % 1000) / 1000, r2 = ((seed >>> 10) % 1000) / 1000;
       const str = pl && pl.ratings && pl.ratings.str != null ? pl.ratings.str : 60;
-      const T0 = { OL: [1.06, 1.27], DL: [1.04, 1.2], TE: [1.04, 1.1], LB: [1.01, 1.08], QB: [1.03, 1.0], RB: [0.97, 1.05], FB: [0.99, 1.1], WR: [1.0, 0.93], CB: [0.98, 0.92], S: [1.0, 0.96], K: [0.99, 0.9], P: [1.01, 0.9] }[a.pos] || [1, 1];
+      const T0 = { OL: [1.06, 1.15], DL: [1.04, 1.1], TE: [1.04, 1.06], LB: [1.01, 1.05], QB: [1.03, 1.0], RB: [0.97, 1.05], FB: [0.99, 1.1], WR: [1.0, 0.93], CB: [0.98, 0.92], S: [1.0, 0.96], K: [0.99, 0.9], P: [1.01, 0.9] }[a.pos] || [1, 1];
       const B = { h: T0[0] + (r1 - 0.5) * 0.06, g: T0[1] + (r2 - 0.5) * 0.06 + (str - 60) * 0.0015 };
       if (pl) this._b3.set(pl, B);
       return B;
