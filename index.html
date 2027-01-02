@@ -1408,6 +1408,87 @@ body:has(#app.on-home) .m-tabs { display: none !important; }
   .home.exs .ex-seg { margin: 0 auto; }
   .home.exs .ex-seg button { padding: 6px 16px; }
 }
+/* Title screen: Career and Arcade sit side by side on a phone. */
+.home-tiles { grid-template-columns: 1fr 1fr; }
+.home-tile.ex, .home-tile.fr { grid-column: span 2; }
+@media (min-width: 700px) { .home-tile.ex, .home-tile.fr { grid-column: span 1; } }
+.home-tile.sm { min-height: 150px; padding: 12px; }
+.home-tile.sm .ht-title { font-size: clamp(1.8rem, 8vw, 2.4rem); }
+.home-tile.sm .ht-sub { font-size: .74rem; }
+.home-tile.sm .ht-icon { font-size: 2.6rem; }
+.home-tile.sm .ht-art { right: 8px; top: 8px; }
+.ht-jersey { display: grid; place-items: center; width: 52px; height: 52px; border-radius: 10px; background: var(--c2, #fff); color: var(--c1, #123); font-weight: 900; font-size: 1.7rem; font-style: italic; }
+.ex-how.arc { color: #ff7ac0; font-weight: 700; }
+/* Career screens */
+.home.cr { gap: 12px; font-family: Inter, system-ui, sans-serif; }
+.home.cr .exs-head h1, .cr-big, .cr-player b, .cr-ovr b, .cr-num, .cr-opp b { font-family: 'Big Shoulders Display', Inter, sans-serif; }
+.cr-card, .cr-stats, .cr-next, .cr-last, .cr-news { position: relative; z-index: 1; background: rgba(12, 18, 30, .78); border: 1px solid rgba(255,255,255,.1); border-radius: 14px; padding: 12px 14px; }
+.cr-lbl { font-size: .72rem; letter-spacing: .18em; font-weight: 800; color: #f5b82e; margin-bottom: 6px; }
+.cr-lbl i, .cr-stars i { color: rgba(255,255,255,.2); font-style: normal; }
+.cr-lead, .cr-note { color: rgba(255,255,255,.75); font-size: .86rem; margin: 4px 0; }
+.cr-new label { display: grid; gap: 4px; font-size: .78rem; color: rgba(255,255,255,.7); margin: 8px 0; }
+.cr-new input, .cr-new select { font: inherit; font-size: 1rem; padding: 10px 12px; border-radius: 10px; border: 1px solid rgba(255,255,255,.18); background: rgba(0,0,0,.35); color: #fff; }
+.cr-pos { margin: 4px 0 8px; }
+.cr-player { position: relative; z-index: 1; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 16px; background: linear-gradient(120deg, var(--c1), color-mix(in srgb, var(--c1) 55%, #000)); box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
+.cr-num { width: 58px; height: 58px; flex: none; display: grid; place-items: center; border-radius: 12px; background: var(--c2); color: var(--c1); font-size: 2rem; font-weight: 900; font-style: italic; }
+.cr-who { display: grid; min-width: 0; flex: 1; }
+.cr-who small { font-size: .72rem; letter-spacing: .1em; text-transform: uppercase; opacity: .8; }
+.cr-who b { font-size: 1.7rem; font-style: italic; line-height: 1; }
+.cr-who span { font-size: .8rem; opacity: .85; }
+.cr-ovr { display: grid; justify-items: center; font-size: .68rem; letter-spacing: .15em; }
+.cr-ovr b { font-size: 2.2rem; line-height: 1; }
+.cr-stars { color: #f5b82e; font-style: normal; font-size: .9rem; letter-spacing: 0; }
+.cr-news { border-color: #f5b82e; color: #ffe29a; font-weight: 600; }
+.cr-last { display: grid; gap: 2px; font-size: .9rem; }
+.cr-last b { font-size: 1.05rem; }
+.cr-last.w b { color: #4ade80; } .cr-last.l b { color: #f87171; }
+.cr-last span { font-size: .8rem; opacity: .8; }
+.cr-next { text-align: center; background: linear-gradient(160deg, color-mix(in srgb, var(--c1) 70%, #000), rgba(8,12,20,.92)); }
+.cr-mu { display: flex; justify-content: center; align-items: center; gap: 14px; margin: 6px 0; }
+.cr-chip { display: inline-grid; place-items: center; width: 44px; height: 44px; flex: none; border-radius: 50%; background: var(--c1); box-shadow: inset 0 0 0 3px var(--c2); overflow: hidden; }
+.cr-chip b { color: var(--c2); font-size: .8rem; font-weight: 900; }
+.cr-chip .badge { width: 44px; height: 44px; }
+.cr-chip img, .cr-chip svg { width: 100%; height: 100%; }
+.cr-mu .cr-chip { width: 74px; height: 74px; }
+.cr-mu .cr-chip b { font-size: 1.2rem; }
+.cr-mu .cr-chip .badge { width: 74px; height: 74px; }
+.cr-opp { font-size: 1.05rem; } .cr-opp b { font-size: 1.6rem; font-style: italic; display: block; line-height: 1; }
+.cr-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 10px; }
+.cr-btns .ex-play { flex: 1 1 100%; }
+.cr-sim { flex: 1; padding: 10px; border-radius: 12px; border: 1px solid rgba(255,255,255,.2); background: rgba(255,255,255,.06); color: #fff; font: inherit; font-weight: 700; }
+.cr-cells { display: flex; justify-content: space-around; text-align: center; }
+.cr-cells span { display: grid; font-size: .66rem; letter-spacing: .12em; opacity: .85; }
+.cr-cells b { font-size: 1.35rem; letter-spacing: 0; font-family: 'Big Shoulders Display', Inter, sans-serif; }
+.cr-train { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.cr-train button { display: grid; grid-template-columns: 1fr auto; align-items: center; text-align: left; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,.16); background: rgba(255,255,255,.06); color: #fff; font: inherit; }
+.cr-train button b { font-size: 1.3rem; grid-row: span 2; font-family: 'Big Shoulders Display', Inter, sans-serif; }
+.cr-train button span { font-size: .82rem; font-weight: 700; }
+.cr-train button small { font-size: .68rem; opacity: .7; }
+.cr-train button:disabled { opacity: .45; }
+.cr-sched, .cr-offers, .cr-aw { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; position: relative; z-index: 1; }
+.cr-sched li, .cr-offers li { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border-radius: 10px; background: rgba(12,18,30,.7); }
+.cr-sched .cr-chip, .cr-offers .cr-chip { width: 34px; height: 34px; } .cr-sched .cr-chip .badge { width: 34px; height: 34px; }
+.cr-sched span, .cr-offers span { flex: 1; font-size: .9rem; } .cr-sched small, .cr-offers small { opacity: .65; }
+.cr-sched b.w { color: #4ade80; } .cr-sched b.l { color: #f87171; } .cr-sched b.nx { color: #f5b82e; font-size: .75rem; letter-spacing: .12em; }
+.cr-offers.pick li { padding: 0; background: none; }
+.cr-offers.pick button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(255,255,255,.16); background: rgba(12,18,30,.8); color: #fff; font: inherit; text-align: left; }
+.cr-offers.pick button b { color: #f5b82e; letter-spacing: .12em; font-size: .8rem; }
+.cr-aw li { font-weight: 700; }
+.cr-big { margin: 4px 0; font-size: 2rem; font-style: italic; }
+.cr-draft { text-align: center; background: linear-gradient(160deg, var(--c1), #05080f); }
+.cr-draft h2 { font-family: 'Big Shoulders Display', Inter, sans-serif; font-style: italic; font-size: 2.2rem; margin: 4px 0; }
+.cr-draft-logo .badge { width: 120px; height: 120px; margin: 6px auto; }
+.cr-draft-logo img, .cr-draft-logo svg { width: 100%; height: 100%; }
+@media (max-width: 699px) {
+  .home:not(.exs):not(.cr) .home-head { margin-top: 1vh; }
+  .home:not(.exs):not(.cr) .home-logo { font-size: clamp(2.6rem, 13vw, 4rem); }
+  .home-tile.ex, .home-tile.fr { min-height: 150px; padding: 12px 14px 14px; }
+  .home-tile.ex .ht-title, .home-tile.fr .ht-title { font-size: clamp(2rem, 10vw, 2.6rem); }
+  .home-tile.ex .ht-logo .badge, .home-tile.ex .ht-logo .badge.lg { width: 60px; height: 60px; }
+  .home-tile.fr .ht-logo.big .badge { width: 86px; height: 86px; }
+  .home-tile.sm { min-height: 130px; }
+  .home-tiles { gap: 10px; }
+}
 
 </style>
 <meta name="theme-color" content="#0b111b">
@@ -34386,7 +34467,7 @@ void main(){
   };
 
   const FW = 160 / 3, MID = FW / 2;
-  const spd = (p, k = 1) => (5.6 + ((p ? p.ratings.spd : 60) - 50) * 0.055) * k;
+  const spd = (p, k = 1) => (5.6 + ((p ? p.ratings.spd : 60) - 50) * 0.055) * k * (UI.retro && UI.retro.rec && UI.retro.rec.arcade ? 1.14 : 1);
   const R = (p, k) => (p && p.ratings && Number.isFinite(p.ratings[k]) ? p.ratings[k] : 60);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -34405,6 +34486,14 @@ void main(){
       this.side = rec.retroSide || (rec.home === s.userTid ? 'home' : 'away');
       this.opp = this.side === 'home' ? 'away' : 'home';
       this.game = new GM.Engine.Game(rec);
+      // Arcade: short quarters, no flags, turbo, first to 28.
+      if (rec.arcade) {
+        const g = this.game;
+        g.qlen = g.clock = 180;
+        g.otlen = Math.min(g.otlen, 180);
+        g.crew = Object.assign({}, g.crew || {}, { flags: 0 });
+        g.penOn = false;
+      }
       this.t0 = performance.now();
       this.keys = {};
       this.alive = true;
@@ -34553,6 +34642,10 @@ void main(){
       this.pad('');
       let guard = 0;
       while (this.alive && !g.over && guard++ < 6000) {
+        if (this.rec.arcade && Math.max(g.score.home, g.score.away) >= 28 && g.phase !== 'pat') {
+          g.over = true;
+          break;
+        }
         if (this.fast && guard % 60 === 0) await this.wait(0);
         if (this.two && !this.fast && !this.auto && (g.phase === 'play' || g.phase === 'pat')) this.takeOver(g.offense);
         if (g.phase === 'pat' && g.offense === this.side && !this.fast && !this.auto) return this.patChoice();
@@ -34615,7 +34708,7 @@ void main(){
       this.pad(`<div class="rb-calls"><span class="rb-sit">${this.two ? `<b>${this.who(this.side)}</b> · ` : ''}${esc(g.downText())} · ${esc(g.spot())} · <i>touch field to snap</i></span>
         <button class="btn primary" data-act="retroSnap" data-k="pass">Pass play</button>
         <button class="btn" data-act="retroSnap" data-k="run">Run play</button>
-        ${fourth || canFG && g.q >= 2 && g.clock < 30 ? `${canFG ? `<button class="btn" data-act="retroKick">Field goal (${fgDist} yd)</button>` : ''}<button class="btn ghost" data-act="retroPunt">Punt</button>` : ''}
+        ${fourth || canFG && g.q >= 2 && g.clock < 30 ? `${canFG ? `<button class="btn" data-act="retroKick">Field goal (${fgDist} yd)</button>` : ''}${this.rec.arcade ? '' : '<button class="btn ghost" data-act="retroPunt">Punt</button>'}` : ''}
         ${late ? '<button class="btn ghost" data-act="retroKneel">Kneel</button>' : ''}
         <button class="btn ghost sm" data-act="retroAuto">Sim this drive</button><button class="btn ghost sm" data-act="retroFast">Sim to final</button></div>`);
     }
@@ -35581,7 +35674,7 @@ void main(){
     if (!Number.isFinite(mine) || !Number.isFinite(opp)) return;
     if (mine === opp) return toast('Pick two different teams.');
     const atHome = !$('#rxHome') || $('#rxHome').checked;
-    const g = { gid: 'rx' + Date.now(), week: S().week, home: atHome ? mine : opp, away: atHome ? opp : mine, played: false, hs: 0, as: 0, ot: false, playoff: null, exhibition: true, retroSide: atHome ? 'home' : 'away', retroTwo: !!($('#rxTwo') && $('#rxTwo').checked) };
+    const g = { gid: 'rx' + Date.now(), week: S().week, home: atHome ? mine : opp, away: atHome ? opp : mine, played: false, hs: 0, as: 0, ot: false, playoff: null, exhibition: true, retroSide: atHome ? 'home' : 'away', retroTwo: !!($('#rxTwo') && $('#rxTwo').checked), arcade: !!($('#rxArcade') && $('#rxArcade').checked) };
     if (UI.live) {
       UI.live.destroy();
       UI.live = null;
@@ -38521,6 +38614,19 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
   };
   const stripes = (t) => `--c1:${t.c1 || '#223'};--c2:${t.c2 || '#fff'}`;
 
+  function careerTile() {
+    const t = GM.Career && GM.Career.tile ? GM.Career.tile() : { tag: 'NEW', sub: '' };
+    const tm = t.team;
+    const st = tm ? stripes(tm) : '--c1:#0f3d2e;--c2:#c8a24a';
+    const c = GM.Career && GM.Career.get();
+    return `<button class="home-tile cr sm" data-act="homeCareer" style="${st}">
+          <span class="ht-tag">${esc(t.tag)}</span>
+          <span class="ht-art">${c ? `<span class="ht-jersey">${esc(String(c.me.number))}</span>` : '<span class="ht-icon">🎓</span>'}</span>
+          <span class="ht-title">CAREER</span>
+          <span class="ht-sub">${esc(t.sub)}</span>
+        </button>`;
+  }
+
   /* ---------- the title screen ---------- */
   function homeHTML() {
     ensureLeague();
@@ -38548,6 +38654,13 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
           <span class="ht-art">${me ? `<span class="ht-logo big">${badge(me, true)}</span>` : '<span class="ht-icon">🏈</span>'}</span>
           <span class="ht-title">FRANCHISE</span>
           <span class="ht-sub">${me ? `${esc(me.region + ' ' + me.name)} · ${esc(String(s.season))} · ${esc(phase)}` : 'Take over an NFL team as GM: draft, trades, free agency, every game.'}</span>
+        </button>
+        ${careerTile()}
+        <button class="home-tile ar sm" data-act="homeArcade" style="--c1:#5b0fa8;--c2:#ff2e88">
+          <span class="ht-tag">NEW</span>
+          <span class="ht-art"><span class="ht-icon">⚡</span></span>
+          <span class="ht-title">ARCADE</span>
+          <span class="ht-sub">3-minute quarters, no flags, turbo. First to 28 wins.</span>
         </button>
       </div>
       <footer class="home-foot">
@@ -38585,7 +38698,7 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     };
     return `<div class="home exs" role="main">
       <div class="home-bg" aria-hidden="true"><i class="home-lights"></i><i class="home-turf"></i></div>
-      <header class="exs-head"><button class="ex-back" data-act="homeBack" aria-label="Back">‹</button><h1>EXHIBITION</h1><button class="ex-dice" data-act="exRandom" aria-label="Random teams">🎲</button></header>
+      <header class="exs-head"><button class="ex-back" data-act="homeBack" aria-label="Back">‹</button><h1>${ex.arcade ? 'ARCADE' : 'EXHIBITION'}</h1><button class="ex-dice" data-act="exRandom" aria-label="Random teams">🎲</button></header>
       <div class="ex-cards">
         ${card('mine', ex.mine, ex.two ? 'P1' : 'YOU')}
         <div class="ex-vs"><span>VS</span><button class="ex-swap" data-act="exSwap" aria-label="Swap teams">⇅</button></div>
@@ -38597,6 +38710,7 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
       <div class="ex-seg" role="group" aria-label="Where you play">
         <button class="${ex.home ? 'on' : ''}" data-act="exHome" data-v="1">HOME</button><button class="${ex.home ? '' : 'on'}" data-act="exHome" data-v="0">AWAY</button>
       </div>
+      ${ex.arcade ? '<p class="ex-how arc">⚡ 3-min quarters · no flags · turbo · first to 28</p>' : ''}
       <p class="ex-how">${ex.two ? 'Pass the phone: whoever has the ball plays. ' : 'You play offense, the defense plays itself. '}Touch the field to snap, pull back, let go to throw.</p>
       <button class="ex-play" data-act="exPlay">PLAY</button>
     </div>`;
@@ -38612,6 +38726,7 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     }
     const app = $('#app');
     const homeish = UI.view === 'home' || UI.view === 'exsetup';
+    if (UI.view === 'career') return render0();
     app.classList.toggle('on-home', homeish);
     document.body.classList.toggle('on-home', homeish);
     if (homeish) {
@@ -38629,7 +38744,14 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     render0();
   };
 
-  A.homeExhibition = () => UI.go('exsetup');
+  A.homeExhibition = () => {
+    (UI.exPick && UI.exPick.saved === hadSave() ? UI.exPick : pickDefault()).arcade = false;
+    UI.go('exsetup');
+  };
+  A.homeArcade = () => {
+    (UI.exPick && UI.exPick.saved === hadSave() ? UI.exPick : pickDefault()).arcade = true;
+    UI.go('exsetup');
+  };
   A.homeBack = () => UI.go('home');
   A.homeFranchise = () => {
     if (hadSave()) UI.go('dashboard');
@@ -38686,7 +38808,7 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     if (ex.mine === ex.opp) return toast('Pick two different teams.');
     if (!A.retroPlay) return toast('Retro mode is not available.');
     // The retro game reads its teams from the setup form.
-    $('#main').insertAdjacentHTML('beforeend', `<div hidden><input id="rxMine" value="${ex.mine}"><input id="rxOpp" value="${ex.opp}"><input type="checkbox" id="rxHome" ${ex.home ? 'checked' : ''}><input type="checkbox" id="rxTwo" ${ex.two ? 'checked' : ''}></div>`);
+    $('#main').insertAdjacentHTML('beforeend', `<div hidden><input id="rxMine" value="${ex.mine}"><input id="rxOpp" value="${ex.opp}"><input type="checkbox" id="rxHome" ${ex.home ? 'checked' : ''}><input type="checkbox" id="rxTwo" ${ex.two ? 'checked' : ''}><input type="checkbox" id="rxArcade" ${ex.arcade ? 'checked' : ''}></div>`);
     $('#app').classList.remove('on-home');
     document.body.classList.remove('on-home');
     A.retroPlay();
@@ -38739,6 +38861,659 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
   document.addEventListener('click', (e) => {
     if (e.target.closest && e.target.closest('.topbar .brand') && !UI.retro && UI.view !== 'live') UI.go('home');
   });
+})(window.GM);
+
+</script><script>
+/* Gridiron GM — Career mode: one player, from high school to the Hall of Fame.
+ * Make a QB, RB or WR, play two high school seasons, collect scholarship offers, sign with a
+ * college, play up to four college seasons, declare for the draft, and play in the NFL until you
+ * retire. Every game can be played with the Retro Bowl style controls or simmed; your player's
+ * stats come from the game itself, and good games earn training points.
+ * Saved on its own, apart from the franchise save.
+ */
+(function (GM) {
+  const UI = GM.UI, L = GM.L, P = GM.P, U = GM.U, E = GM.Engine;
+  const { $, S, esc, badge, toast } = UI.h;
+  const X = UI.ext;
+  const A = X.actions;
+  const KEY = 'gridironGM.career';
+  const ME = 990001;
+
+  /* ---------- save ---------- */
+  let C = null;
+  const load = () => {
+    if (C) return C;
+    try {
+      C = JSON.parse(localStorage.getItem(KEY) || 'null');
+    } catch (e) {
+      C = null;
+    }
+    return C;
+  };
+  const save = () => {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(C));
+    } catch (e) {}
+  };
+  GM.Career = { load, get: () => load() };
+
+  /* ---------- the world ---------- */
+  const TOWNS = ['Cedar Ridge', 'Lakeview', 'North Fork', 'Harmon', 'Pine Valley', 'Westbrook', 'Eastside', 'Riverton', 'Oak Hill', 'Kingsport', 'Fairmont', 'Mesa Vista', 'Brookfield', 'Stonebridge', 'Hollis', 'Marlow', 'Canyon Creek', 'Shelby', 'Granite Falls', 'Sutter', 'Bay Harbor', 'Elmwood', 'Red Rock', 'Clayton'];
+  const MASCOTS = ['Eagles', 'Wildcats', 'Panthers', 'Bulldogs', 'Titans', 'Rams', 'Hornets', 'Mustangs', 'Knights', 'Vikings', 'Falcons', 'Spartans', 'Cougars', 'Warriors', 'Lions', 'Chargers'];
+  const COLORS = [['#7a0019', '#ffcc33'], ['#0b2a5b', '#f5f5f5'], ['#0f5132', '#ffd23f'], ['#4b1d7a', '#f1c40f'], ['#111111', '#e35205'], ['#8b0000', '#d9d9d9'], ['#00467f', '#a2aaad'], ['#1b3f8b', '#e8112d'], ['#5c2d91', '#ffffff'], ['#004225', '#ffffff'], ['#2a2a2a', '#c8a24a'], ['#c1121f', '#1d1d1d']];
+  // College programs: name, nickname, colors, and how big the program is (1 = national power).
+  const COLLEGES = [
+    ['Alabama', 'Crimson Tide', '#9e1b32', '#ffffff', 1], ['Georgia', 'Bulldogs', '#ba0c2f', '#111111', 1], ['Ohio State', 'Buckeyes', '#bb0000', '#a7b1b7', 1],
+    ['Michigan', 'Wolverines', '#00274c', '#ffcb05', 1], ['Texas', 'Longhorns', '#bf5700', '#ffffff', 1], ['LSU', 'Tigers', '#461d7c', '#fdd023', 1],
+    ['Oregon', 'Ducks', '#154733', '#fee123', 1], ['Notre Dame', 'Fighting Irish', '#0c2340', '#c99700', 1], ['USC', 'Trojans', '#990000', '#ffc72c', 2],
+    ['Clemson', 'Tigers', '#f56600', '#522d80', 2], ['Penn State', 'Nittany Lions', '#041e42', '#ffffff', 2], ['Florida State', 'Seminoles', '#782f40', '#ceb888', 2],
+    ['Miami', 'Hurricanes', '#f47321', '#005030', 2], ['Oklahoma', 'Sooners', '#841617', '#fdf9d8', 2], ['Tennessee', 'Volunteers', '#ff8200', '#ffffff', 2],
+    ['Florida', 'Gators', '#0021a5', '#fa4616', 2], ['Texas A&M', 'Aggies', '#500000', '#ffffff', 2], ['Washington', 'Huskies', '#4b2e83', '#b7a57a', 2],
+    ['Auburn', 'Tigers', '#0c2340', '#e87722', 3], ['Wisconsin', 'Badgers', '#c5050c', '#ffffff', 3], ['Iowa', 'Hawkeyes', '#111111', '#ffcd00', 3],
+    ['Utah', 'Utes', '#cc0000', '#ffffff', 3], ['Ole Miss', 'Rebels', '#14213d', '#ce1126', 3], ['UCLA', 'Bruins', '#2d68c4', '#f2a900', 3],
+    ['Colorado', 'Buffaloes', '#111111', '#cfb87c', 3], ['Kentucky', 'Wildcats', '#0033a0', '#ffffff', 3], ['Boise State', 'Broncos', '#0033a0', '#d64309', 4],
+    ['Memphis', 'Tigers', '#003087', '#898d8d', 4], ['Tulane', 'Green Wave', '#006747', '#418fde', 4], ['Appalachian State', 'Mountaineers', '#222222', '#ffcc00', 4],
+    ['Toledo', 'Rockets', '#15397f', '#ffda00', 4], ['Fresno State', 'Bulldogs', '#db0032', '#002e6d', 4],
+  ];
+  const ABBR = { 'Ohio State': 'OSU', 'Notre Dame': 'ND', 'Penn State': 'PSU', 'Florida State': 'FSU', 'Texas A&M': 'TAMU', 'Ole Miss': 'MISS', 'Boise State': 'BSU', 'Appalachian State': 'APP', 'Fresno State': 'FRES', Alabama: 'BAMA', Georgia: 'UGA', Michigan: 'MICH', Texas: 'TEX', Oregon: 'ORE', Clemson: 'CLEM', Miami: 'MIA', Oklahoma: 'OU', Tennessee: 'TENN', Florida: 'UF', Washington: 'UW', Auburn: 'AUB', Wisconsin: 'WIS', Iowa: 'IOWA', Utah: 'UTAH', UCLA: 'UCLA', Colorado: 'COLO', Kentucky: 'UK', Memphis: 'MEM', Tulane: 'TUL', Toledo: 'TOL', LSU: 'LSU', USC: 'USC' };
+  const TIER_TALENT = { 1: 64, 2: 60, 3: 56, 4: 51 };
+  const POS = { QB: 'Quarterback', RB: 'Running back', WR: 'Wide receiver' };
+  const TRAIN = { QB: ['tha', 'thp', 'awr', 'spd'], RB: ['spd', 'agi', 'str', 'cth'], WR: ['spd', 'cth', 'rte', 'agi'] };
+  const RNAME = { tha: 'Accuracy', thp: 'Arm strength', awr: 'Awareness', spd: 'Speed', agi: 'Agility', str: 'Strength', cth: 'Hands', rte: 'Route running' };
+  const YEAR = { hs: ['Junior', 'Senior'], college: ['Freshman', 'Sophomore', 'Junior', 'Senior'] };
+  const GAMES = { hs: 8, college: 12, nfl: 17 };
+  const ROUNDS = { hs: ['Regional', 'State Semifinal', 'State Final'], college: ['Playoff Quarterfinal', 'Playoff Semifinal', 'National Championship'], nfl: ['Wild Card', 'Divisional Round', 'Conference Final', 'League Championship'] };
+  const PO_WINS = { hs: 6, college: 10, nfl: 10 };
+  const D = (v) => (P.disp ? P.disp(v) : v);
+  const pick = (a) => a[Math.floor(Math.random() * a.length)];
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const scratch = () => ({ nextPid: 800000 + Math.floor(Math.random() * 90000), players: [], season: (S() && S().season) || 2026 });
+
+  function hsTeam(seed) {
+    const [c1, c2] = pick(COLORS);
+    const town = seed || pick(TOWNS);
+    return { kind: 'hs', region: town, name: pick(MASCOTS), abbr: (town.includes(' ') ? town.split(' ').map((w) => w[0]).join('') + town.split(' ')[1][1] : town.slice(0, 3)).toUpperCase(), c1, c2, talent: U.normal(43, 3) };
+  }
+  function colTeam(row) {
+    const [region, name, c1, c2, tier] = row;
+    const abbr = ABBR[region] || region.slice(0, 4).toUpperCase();
+    return { kind: 'college', region, name, abbr, c1, c2, tier, talent: TIER_TALENT[tier] + U.normal(0, 1.5) };
+  }
+  const colByName = (n) => COLLEGES.find((c) => c[0] === n);
+
+  /* ---------- your player ---------- */
+  function newPlayer(first, last, pos, num) {
+    const st = scratch();
+    const p = P.create(st, pos, { age: 16, talent: 44 + U.normal(0, 2), contract: false });
+    Object.assign(p, { pid: ME, tid: -50, first, last, number: num, college: null, stats: {}, career: [], injury: null });
+    // A raw high school junior: bring the position ratings down to that level.
+    const target = 46 + U.normal(0, 1.5);
+    for (let i = 0; i < 12; i++) {
+      const d = target - P.ovrAt(p.ratings, pos);
+      if (Math.abs(d) < 0.6) break;
+      for (const k in P.WEIGHTS[pos]) p.ratings[k] = clamp(Math.round(p.ratings[k] + d), 10, 99);
+    }
+    p.ovr = P.ovrAt(p.ratings, pos);
+    return p;
+  }
+  const rate = (me) => (me.ovr = P.ovrAt(me.ratings, me.pos));
+  function grow(me, amt) {
+    const ks = TRAIN[me.pos];
+    for (const k of P.KEYS) {
+      const main = ks.includes(k);
+      me.ratings[k] = clamp(Math.round(me.ratings[k] + (main ? amt + U.normal(0, 1.2) : amt * 0.4 + U.normal(0, 0.8))), 10, 99);
+    }
+    rate(me);
+  }
+  const cost = (v) => (v < 60 ? 1 : v < 72 ? 2 : v < 82 ? 3 : 4);
+
+  /* ---------- seasons ---------- */
+  function newSeason() {
+    const c = C;
+    c.week = 0;
+    c.season = { gp: 0, w: 0, l: 0, t: 0, st: {}, score: 0, po: 0, champ: false, done: false };
+    c.sched = [];
+    const n = GAMES[c.stage];
+    if (c.stage === 'nfl') {
+      const others = S().teams.filter((t) => t.tid !== c.nflTid).map((t) => t.tid);
+      U.shuffle ? U.shuffle(others) : others.sort(() => Math.random() - 0.5);
+      for (let i = 0; i < n; i++) c.sched.push({ opp: { nfl: others[i % others.length] }, home: i % 2 === 0 });
+    } else if (c.stage === 'hs') {
+      const towns = TOWNS.filter((t) => t !== c.school.region).sort(() => Math.random() - 0.5);
+      for (let i = 0; i < n; i++) c.sched.push({ opp: hsTeam(towns[i]), home: i % 2 === 0 });
+    } else {
+      const me = c.school.region;
+      const pool = COLLEGES.filter((r) => r[0] !== me).sort((a, b) => Math.abs(a[4] - c.school.tier) - Math.abs(b[4] - c.school.tier) + (Math.random() - 0.5) * 2.5);
+      for (let i = 0; i < n; i++) c.sched.push({ opp: colTeam(pool[i]), home: i % 2 === 0 });
+    }
+    save();
+  }
+  const stageLabel = (c) => (c.stage === 'hs' ? `${c.school.region} High · ${YEAR.hs[c.year - 1]}` : c.stage === 'college' ? `${c.school.region} · ${YEAR.college[c.year - 1]}` : c.stage === 'nfl' ? `${L.teamName ? L.teamName(c.nflTid) : S().teams[c.nflTid].name} · Year ${c.year}` : 'Retired');
+  const myTeamObj = (c) => (c.stage === 'nfl' ? S().teams[c.nflTid] : c.school);
+  const oppObj = (g) => (g.opp.nfl != null ? S().teams[g.opp.nfl] : g.opp);
+
+  /* ---------- building a game ---------- */
+  const COUNTS = { QB: 1, RB: 2, WR: 4, TE: 2, OL: 5, DL: 4, LB: 3, CB: 3, S: 2, K: 1, P: 1 };
+  let temp = [];
+  function fakeLineup(info, tid) {
+    const st = scratch();
+    const lu = {};
+    for (const pos in COUNTS) {
+      lu[pos] = [];
+      for (let i = 0; i < COUNTS[pos]; i++) {
+        const p = P.create(st, pos, { age: info.kind === 'hs' ? U.ri(15, 18) : U.ri(18, 22), talent: U.normal(info.talent - i * 1.5, 3.5), contract: false });
+        p.tid = tid;
+        lu[pos].push(p);
+      }
+    }
+    temp.push(...st.players);
+    return lu;
+  }
+  const teamRec = (info, tid, side) => ({ tid, region: info.region, name: info.name, abbr: info.abbr, c1: info.c1, c2: info.c2, depth: {}, uni: null, side, conf: 0, div: 0 });
+  function withMe(lu, me) {
+    const out = {};
+    for (const k in lu) out[k] = lu[k].slice();
+    const list = out[me.pos];
+    list.splice(0, 0, me);
+    if (list.length > COUNTS[me.pos]) list.pop();
+    return out;
+  }
+  function buildRec() {
+    const c = load(), g = c.sched[c.week] || c.po;
+    const s = S();
+    const meSide = g.home ? 'home' : 'away', opSide = g.home ? 'away' : 'home';
+    c.me.tid = c.stage === 'nfl' ? c.nflTid : -50;
+    let teams = {}, lu = {};
+    if (c.stage === 'nfl') {
+      const o = g.opp.nfl;
+      teams[meSide] = s.teams[c.nflTid];
+      teams[opSide] = s.teams[o];
+      lu[meSide] = withMe(L.lineup(c.nflTid), c.me);
+      lu[opSide] = L.lineup(o);
+    } else {
+      teams[meSide] = teamRec(c.school, -50, meSide);
+      teams[opSide] = teamRec(g.opp, -51, opSide);
+      lu[meSide] = withMe(fakeLineup(c.school, -50), c.me);
+      lu[opSide] = fakeLineup(g.opp, -51);
+    }
+    temp.push(c.me);
+    const real = [s.teams[0].tid, s.teams[1].tid];
+    const rec = {
+      gid: 'cr' + Date.now(), week: 0, home: c.stage === 'nfl' ? teams.home.tid : real[0], away: c.stage === 'nfl' ? teams.away.tid : real[1],
+      played: false, hs: 0, as: 0, ot: false, playoff: c.po ? 0 : null, exhibition: true, career: true, retroSide: meSide,
+      custom: { teams, lu },
+    };
+    if (c.stage !== 'nfl') rec.weather = { type: 'clear', temp: 64, wind: 3, label: 'Clear' };
+    return rec;
+  }
+  // The generated players only exist for the length of a game.
+  function lend() {
+    const s = S();
+    const have = new Set(s.players.map((p) => p.pid));
+    for (const p of temp) if (!have.has(p.pid)) s.players.push(p);
+    L.index && L.index();
+  }
+  function unlend() {
+    const s = S();
+    const ids = new Set(temp.map((p) => p.pid));
+    s.players = s.players.filter((p) => !ids.has(p.pid));
+    temp = [];
+    L.index && L.index();
+  }
+
+  /* ---------- after a game ---------- */
+  const SK = ['patt', 'pcmp', 'pyds', 'ptd', 'pint', 'ratt', 'ryds', 'rtd', 'rec', 'recyds', 'rectd', 'fum'];
+  const gScore = (pos, x) => {
+    const v = (k) => x[k] || 0;
+    if (pos === 'QB') return v('pyds') / 25 + v('ptd') * 4 - v('pint') * 3 + v('ryds') / 10 + v('rtd') * 6;
+    if (pos === 'RB') return v('ryds') / 10 + v('rtd') * 6 + v('recyds') / 10 + v('rectd') * 6 - v('fum') * 3;
+    return v('recyds') / 10 + v('rectd') * 6 + v('rec') * 0.5 - v('fum') * 3;
+  };
+  const line = (pos, x) => {
+    const v = (k) => x[k] || 0;
+    if (pos === 'QB') return `${v('pcmp')}/${v('patt')}, ${v('pyds')} yds, ${v('ptd')} TD, ${v('pint')} INT${v('ryds') ? ` · ${v('ryds')} rush yds` : ''}`;
+    if (pos === 'RB') return `${v('ratt')} car, ${v('ryds')} yds, ${v('rtd')} TD${v('rec') ? ` · ${v('rec')} rec, ${v('recyds')} yds` : ''}`;
+    return `${v('rec')} rec, ${v('recyds')} yds, ${v('rectd')} TD`;
+  };
+  function afterGame(game) {
+    const c = load();
+    if (!c) return;
+    const g = c.po || c.sched[c.week];
+    if (!g || g.played) return;
+    const me = g.home ? 'home' : 'away', op = g.home ? 'away' : 'home';
+    const us = game.score[me], them = game.score[op];
+    const x = {};
+    const ps = game.pstats[ME] || {};
+    for (const k of SK) x[k] = ps[k] || 0;
+    Object.assign(g, { played: true, us, them, x });
+    const sn = c.season;
+    sn.gp++;
+    for (const k of SK) sn.st[k] = (sn.st[k] || 0) + x[k];
+    const sc = gScore(c.me.pos, x);
+    sn.score += sc;
+    const res = us > them ? 'W' : us < them ? 'L' : 'T';
+    const opp = oppObj(g);
+    const pts = Math.max(1, Math.round(sc / 12) + (res === 'W' ? 1 : 0));
+    c.points = (c.points || 0) + pts;
+    c.last = { res, us, them, opp: `${opp.region} ${opp.name}`, line: line(c.me.pos, x), pts, po: c.po ? c.po.round : null };
+    if (c.po) {
+      if (res === 'W') {
+        sn.po++;
+        if (sn.po >= ROUNDS[c.stage].length) {
+          sn.champ = true;
+          c.po = null;
+          endSeason();
+        } else nextPO();
+      } else {
+        c.po = null;
+        endSeason();
+      }
+    } else {
+      if (res === 'W') sn.w++;
+      else if (res === 'L') sn.l++;
+      else sn.t++;
+      c.week++;
+      // Scouts notice big games.
+      if (c.stage === 'hs' && c.year === 2 && sc > 22 && Math.random() < 0.5) addOffer(true);
+      if (c.week >= c.sched.length) {
+        if (sn.w >= PO_WINS[c.stage]) nextPO();
+        else endSeason();
+      }
+    }
+    save();
+  }
+  function nextPO() {
+    const c = C, sn = c.season;
+    const round = ROUNDS[c.stage][sn.po];
+    let opp;
+    if (c.stage === 'nfl') {
+      const strong = S().teams.filter((t) => t.tid !== c.nflTid).sort(() => Math.random() - 0.5)[0];
+      opp = { nfl: strong.tid };
+    } else if (c.stage === 'hs') opp = Object.assign(hsTeam(), { talent: U.normal(46 + sn.po, 2) });
+    else opp = colTeam(COLLEGES.filter((r) => r[4] <= 2 && r[0] !== c.school.region).sort(() => Math.random() - 0.5)[0]);
+    c.po = { opp, home: Math.random() < 0.5, round };
+  }
+  function endSeason() {
+    const c = C, sn = c.season, me = c.me;
+    sn.done = true;
+    const avg = sn.gp ? sn.score / sn.gp : 0;
+    const aw = [];
+    if (c.stage === 'hs') {
+      if (avg > 16) aw.push('All-State');
+      if (sn.champ) aw.push('State Champion');
+    } else if (c.stage === 'college') {
+      if (avg > 24 && sn.w >= 9) aw.push('National Player of the Year');
+      else if (avg > 17) aw.push('All-American');
+      else if (avg > 12) aw.push('All-Conference');
+      if (sn.champ) aw.push('National Champion');
+    } else {
+      if (avg > 26 && sn.w >= 11) aw.push('League MVP');
+      if (avg > 17) aw.push('Pro Bowl');
+      if (c.year === 1 && avg > 13) aw.push('Rookie of the Year');
+      if (sn.champ) aw.push('League Champion');
+    }
+    sn.awards = aw;
+    c.log.push({ stage: c.stage, year: c.year, team: myTeamObj(c).region + ' ' + myTeamObj(c).name, gp: sn.gp, w: sn.w, l: sn.l, st: { ...sn.st }, ovr: me.ovr, awards: aw, champ: sn.champ });
+    // Recruiting: stars follow your rating and how you played.
+    if (c.stage === 'hs') {
+      c.stars = clamp(Math.round((D(me.ovr) - 44) / 5 + (avg - 10) / 8), 1, 5);
+      if (c.year === 1) {
+        c.offers = [];
+        const n = [1, 2, 3, 4, 5][c.stars - 1];
+        for (let i = 0; i < n; i++) addOffer();
+      }
+    }
+  }
+  function addOffer(one) {
+    const c = C;
+    const s = c.stars || 2;
+    const tiers = { 5: [1, 1, 1, 2], 4: [1, 2, 2, 3], 3: [2, 3, 3, 4], 2: [3, 4, 4, 4], 1: [4, 4, 4, 4] }[s];
+    const t = pick(tiers);
+    const have = new Set((c.offers || []).map((o) => o.name));
+    const row = COLLEGES.filter((r) => r[4] === t && !have.has(r[0])).sort(() => Math.random() - 0.5)[0];
+    if (!row) return;
+    (c.offers = c.offers || []).push({ name: row[0], tier: t });
+    if (one) c.news = `${row[0]} offers you a scholarship after that game!`;
+  }
+
+  /* ---------- moving between stages ---------- */
+  function advance(choice) {
+    const c = load();
+    const me = c.me;
+    me.age++;
+    if (c.stage === 'hs' && c.year === 1) {
+      c.year = 2;
+      grow(me, 3.5);
+    } else if (c.stage === 'hs') {
+      const row = colByName(choice) || COLLEGES[COLLEGES.length - 1];
+      c.stage = 'college';
+      c.year = 1;
+      c.school = colTeam(row);
+      me.college = row[0];
+      grow(me, 5);
+    } else if (c.stage === 'college') {
+      if (choice === 'draft' || c.year >= 4) return draft();
+      c.year++;
+      grow(me, 3.5);
+    } else if (c.stage === 'nfl') {
+      if (choice === 'retire' || me.age >= 38) return retire();
+      c.year++;
+      const a = me.age;
+      grow(me, a <= 25 ? 2.5 : a <= 28 ? 1 : a <= 31 ? -1 : -3);
+    }
+    newSeason();
+  }
+  function draft() {
+    const c = C, me = c.me;
+    const col = c.log.filter((x) => x.stage === 'college');
+    const prod = col.reduce((a, x) => a + gScore(me.pos, x.st) / Math.max(1, x.gp), 0) / Math.max(1, col.length);
+    const awards = col.reduce((a, x) => a + x.awards.length, 0);
+    const grade = D(me.ovr) + prod * 0.5 + awards * 2 + U.normal(0, 3);
+    let overall = Math.round(clamp(260 - (grade - 60) * 7.5, 1, 300));
+    const ts = S().teams.slice().sort(() => Math.random() - 0.5);
+    const team = ts[0];
+    const undrafted = overall > 257;
+    if (undrafted) overall = null;
+    c.draft = { overall, round: overall ? Math.min(7, Math.ceil(overall / 32)) : null, pick: overall ? ((overall - 1) % 32) + 1 : null, tid: team.tid };
+    c.nflTid = team.tid;
+    c.stage = 'draftday';
+    me.age++;
+    grow(me, 2);
+    save();
+  }
+  function retire() {
+    const c = C;
+    const pro = c.log.filter((x) => x.stage === 'nfl');
+    const score = pro.reduce((a, x) => a + gScore(c.me.pos, x.st), 0) + pro.reduce((a, x) => a + x.awards.length * 40, 0);
+    c.hof = score > 1400;
+    c.stage = 'retired';
+    save();
+  }
+
+  /* ---------- screens ---------- */
+  const starRow = (n) => '★★★★★'.slice(0, n) + '<i>' + '★★★★★'.slice(n) + '</i>';
+  const chip = (t) => `<span class="cr-chip" style="--c1:${esc(t.c1 || '#223')};--c2:${esc(t.c2 || '#fff')}">${t.tid != null && t.tid >= 0 ? badge(t) : `<b>${esc(t.abbr || '?')}</b>`}</span>`;
+  function createHTML() {
+    return `<div class="home cr" role="main">
+      <div class="home-bg" aria-hidden="true"><i class="home-lights"></i><i class="home-turf"></i></div>
+      <header class="exs-head"><button class="ex-back" data-act="homeBack" aria-label="Back">‹</button><h1>CAREER</h1><span></span></header>
+      <div class="cr-card cr-new">
+        <p class="cr-lead">Start as a high school junior. Play well to earn scholarship offers, pick your college, get drafted, and chase the Hall of Fame.</p>
+        <label>First name<input id="crFirst" maxlength="14" value="${esc(pick(U.FIRST))}"></label>
+        <label>Last name<input id="crLast" maxlength="16" value="${esc(pick(U.LAST))}"></label>
+        <div class="cr-lbl">Position</div>
+        <div class="ex-seg cr-pos">${Object.keys(POS).map((k, i) => `<button class="${i === 0 ? 'on' : ''}" data-act="crPos" data-v="${k}">${k}</button>`).join('')}</div>
+        <label>Number<input id="crNum" type="number" min="0" max="99" value="${U.ri(1, 19)}"></label>
+        <label>Hometown<select id="crTown">${TOWNS.map((t) => `<option>${esc(t)}</option>`).join('')}</select></label>
+      </div>
+      <button class="ex-play" data-act="crStart">START CAREER</button>
+    </div>`;
+  }
+  function seasonTable(c) {
+    const rows = c.sched.map((g, i) => {
+      const o = oppObj(g);
+      const r = g.played ? `<b class="${g.us > g.them ? 'w' : g.us < g.them ? 'l' : ''}">${g.us > g.them ? 'W' : g.us < g.them ? 'L' : 'T'} ${g.us}-${g.them}</b>` : i === c.week && !c.season.done ? '<b class="nx">NEXT</b>' : '';
+      return `<li>${chip(o)}<span>${g.home ? 'vs' : '@'} ${esc(o.region)} <small>${esc(o.name)}</small></span>${r}</li>`;
+    });
+    return `<ul class="cr-sched">${rows.join('')}</ul>`;
+  }
+  function statsBox(pos, st, title) {
+    const v = (k) => st[k] || 0;
+    const cells = pos === 'QB' ? [['CMP', `${v('pcmp')}/${v('patt')}`], ['YDS', v('pyds')], ['TD', v('ptd')], ['INT', v('pint')], ['RUSH', v('ryds')]]
+      : pos === 'RB' ? [['CAR', v('ratt')], ['YDS', v('ryds')], ['TD', v('rtd')], ['REC', v('rec')], ['REC YDS', v('recyds')]]
+      : [['REC', v('rec')], ['YDS', v('recyds')], ['TD', v('rectd')], ['AVG', v('rec') ? (v('recyds') / v('rec')).toFixed(1) : '0.0']];
+    return `<div class="cr-stats"><div class="cr-lbl">${esc(title)}</div><div class="cr-cells">${cells.map(([k, x]) => `<span><b>${x}</b>${k}</span>`).join('')}</div></div>`;
+  }
+  function playerCard(c) {
+    const me = c.me, t = myTeamObj(c);
+    return `<div class="cr-player" style="--c1:${esc(t.c1 || '#223')};--c2:${esc(t.c2 || '#fff')}">
+      <div class="cr-num">${me.number}</div>
+      <div class="cr-who"><small>${esc(POS[me.pos])} · Age ${me.age}</small><b>${esc(me.first)} ${esc(me.last)}</b><span>${esc(stageLabel(c))}</span></div>
+      <div class="cr-ovr"><b>${D(me.ovr)}</b>OVR${c.stage === 'hs' && c.stars ? `<em class="cr-stars">${starRow(c.stars)}</em>` : ''}</div>
+    </div>`;
+  }
+  function trainHTML(c) {
+    const me = c.me;
+    return `<div class="cr-card"><div class="cr-lbl">Training · ${c.points || 0} point${c.points === 1 ? '' : 's'}</div>
+      <div class="cr-train">${TRAIN[me.pos].map((k) => `<button data-act="crTrain" data-k="${k}" ${(c.points || 0) < cost(me.ratings[k]) ? 'disabled' : ''}><span>${RNAME[k]}</span><b>${D(me.ratings[k])}</b><small>+1 · ${cost(me.ratings[k])} pt</small></button>`).join('')}</div>
+      <p class="cr-note">Good games earn points. Wins add a bonus.</p></div>`;
+  }
+  function hubHTML() {
+    const c = load();
+    const sn = c.season;
+    const head = `<header class="exs-head"><button class="ex-back" data-act="homeBack" aria-label="Back">‹</button><h1>CAREER</h1><button class="ex-dice" data-act="crMenu" aria-label="Career menu">⋯</button></header>`;
+    let body = '';
+    if (c.stage === 'draftday') {
+      const t = S().teams[c.draft.tid];
+      body = `<div class="cr-card cr-draft" style="--c1:${esc(t.c1)};--c2:${esc(t.c2)}">
+        <div class="cr-lbl">DRAFT DAY</div>
+        ${c.draft.overall ? `<p>With the ${ord(c.draft.pick)} pick in round ${c.draft.round} (${ord(c.draft.overall)} overall), the</p>` : '<p>You went undrafted, but the</p>'}
+        <div class="cr-draft-logo">${badge(t, true)}</div>
+        <h2>${esc(t.region)} ${esc(t.name)}</h2>
+        <p>${c.draft.overall ? `select ${esc(c.me.pos)} ${esc(c.me.first)} ${esc(c.me.last)}, ${esc(c.me.college || '')}.` : 'sign you as a free agent. Time to prove everyone wrong.'}</p>
+      </div><button class="ex-play" data-act="crGoPro">START ROOKIE SEASON</button>`;
+    } else if (c.stage === 'retired') {
+      const pro = c.log.filter((x) => x.stage === 'nfl');
+      const all = {};
+      for (const x of pro) for (const k in x.st) all[k] = (all[k] || 0) + x.st[k];
+      const aw = c.log.flatMap((x) => x.awards.map((a) => `${a} (${x.stage === 'nfl' ? 'NFL' : x.stage === 'college' ? 'College' : 'HS'} yr ${x.year})`));
+      body = `<div class="cr-card"><div class="cr-lbl">${c.hof ? 'HALL OF FAME' : 'RETIRED'}</div>
+        <h2 class="cr-big">${c.hof ? 'Enshrined in the Hall of Fame!' : 'Thanks for the memories.'}</h2>
+        <p>${pro.length} NFL season${pro.length === 1 ? '' : 's'} · ${c.log.filter((x) => x.champ).length} championship${c.log.filter((x) => x.champ).length === 1 ? '' : 's'}</p></div>
+        ${statsBox(c.me.pos, all, 'NFL career')}
+        <div class="cr-card"><div class="cr-lbl">Honors</div>${aw.length ? `<ul class="cr-aw">${aw.map((a) => `<li>🏆 ${esc(a)}</li>`).join('')}</ul>` : '<p class="cr-note">No honors this time.</p>'}</div>
+        <button class="ex-play" data-act="crNew">NEW CAREER</button>`;
+    } else if (sn.done) {
+      body = seasonEnd(c);
+    } else {
+      const g = c.po || c.sched[c.week];
+      const o = oppObj(g), t = myTeamObj(c);
+      body = `${c.news ? `<div class="cr-news">${esc(c.news)}</div>` : ''}
+        ${c.last ? `<div class="cr-last ${c.last.res === 'W' ? 'w' : c.last.res === 'L' ? 'l' : ''}"><b>${c.last.res} ${c.last.us}-${c.last.them}</b> vs ${esc(c.last.opp)}<span>${esc(c.last.line)} · +${c.last.pts} pt</span></div>` : ''}
+        <div class="cr-next" style="--c1:${esc(o.c1 || '#223')};--c2:${esc(o.c2 || '#fff')}">
+          <div class="cr-lbl">${c.po ? esc(c.po.round).toUpperCase() : `WEEK ${c.week + 1} · ${sn.w}-${sn.l}${sn.t ? '-' + sn.t : ''}`}</div>
+          <div class="cr-mu">${chip(t)}<span class="ht-vs">${g.home ? 'VS' : '@'}</span>${chip(o)}</div>
+          <div class="cr-opp">${esc(o.region)} <b>${esc(o.name)}</b></div>
+          <div class="cr-btns"><button class="ex-play" data-act="crPlay">PLAY GAME</button><button class="cr-sim" data-act="crSim">Sim game</button>${c.po ? '' : '<button class="cr-sim" data-act="crSimAll">Sim season</button>'}</div>
+        </div>
+        ${statsBox(c.me.pos, sn.st, 'This season')}
+        ${trainHTML(c)}
+        ${seasonTable(c)}`;
+    }
+    return `<div class="home cr" role="main"><div class="home-bg" aria-hidden="true"><i class="home-lights"></i><i class="home-turf"></i></div>${head}${c.stage === 'retired' ? '' : playerCard(c)}${body}</div>`;
+  }
+  const ord = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
+  function seasonEnd(c) {
+    const sn = c.season;
+    const aw = sn.awards || [];
+    let next = '';
+    if (c.stage === 'hs' && c.year === 1) {
+      next = `<div class="cr-card"><div class="cr-lbl">RECRUITING · ${starRow(c.stars)} ${c.stars}-STAR</div>
+        ${(c.offers || []).length ? `<ul class="cr-offers">${c.offers.map((o) => { const r = colByName(o.name); return `<li>${chip(colTeam(r))}<span>${esc(o.name)} <small>${esc(r[1])}</small></span></li>`; }).join('')}</ul>` : '<p class="cr-note">No offers yet. A big senior year can change that.</p>'}
+        <p class="cr-note">More offers can come in during your senior season.</p></div>
+        <button class="ex-play" data-act="crAdvance">START SENIOR SEASON</button>`;
+    } else if (c.stage === 'hs') {
+      const offers = (c.offers || []).length ? c.offers : [{ name: COLLEGES[COLLEGES.length - 1][0], tier: 4 }, { name: COLLEGES[COLLEGES.length - 2][0], tier: 4 }];
+      next = `<div class="cr-card"><div class="cr-lbl">SIGNING DAY · PICK YOUR SCHOOL</div>
+        <ul class="cr-offers pick">${offers.map((o) => { const r = colByName(o.name); return `<li><button data-act="crSign" data-v="${esc(o.name)}">${chip(colTeam(r))}<span>${esc(o.name)} <small>${esc(r[1])} · ${['', 'National power', 'Top program', 'Power conference', 'Rising program'][r[4]]}</small></span><b>SIGN</b></button></li>`; }).join('')}</ul></div>`;
+    } else if (c.stage === 'college') {
+      next = c.year >= 3
+        ? `<div class="cr-btns"><button class="ex-play" data-act="crDeclare">DECLARE FOR THE DRAFT</button>${c.year < 4 ? '<button class="cr-sim" data-act="crAdvance">Return for senior year</button>' : ''}</div>`
+        : `<button class="ex-play" data-act="crAdvance">NEXT SEASON</button>`;
+    } else {
+      next = `<div class="cr-btns"><button class="ex-play" data-act="crAdvance">NEXT SEASON</button><button class="cr-sim" data-act="crRetire">Retire</button></div>`;
+    }
+    return `<div class="cr-card"><div class="cr-lbl">SEASON OVER</div>
+      <h2 class="cr-big">${sn.w}-${sn.l}${sn.t ? '-' + sn.t : ''}${sn.champ ? ' · CHAMPIONS 🏆' : sn.po ? ` · won ${sn.po} playoff game${sn.po === 1 ? '' : 's'}` : ''}</h2>
+      ${aw.length ? `<ul class="cr-aw">${aw.map((a) => `<li>🏆 ${esc(a)}</li>`).join('')}</ul>` : ''}</div>
+      ${statsBox(c.me.pos, sn.st, 'Season stats')}
+      ${trainHTML(c)}
+      ${next}`;
+  }
+
+  /* ---------- wiring ---------- */
+  const render0 = UI.render;
+  UI.render = () => {
+    if (UI.view !== 'career') return render0();
+    const app = $('#app');
+    app.classList.add('on-home');
+    document.body.classList.add('on-home');
+    if (UI.live) {
+      UI.live.destroy();
+      UI.live = null;
+    }
+    if (!S()) {
+      L.newLeague(0, UI.newOpts || {});
+      UI.preview = true;
+    }
+    $('#main').innerHTML = load() ? hubHTML() : createHTML();
+  };
+  let pos = 'QB';
+  A.homeCareer = () => UI.go('career');
+  A.crPos = (d) => {
+    pos = d.v;
+    document.querySelectorAll('.cr-pos button').forEach((b) => b.classList.toggle('on', b.dataset.v === pos));
+  };
+  A.crStart = () => {
+    const first = ($('#crFirst').value || '').trim() || 'Jordan', last = ($('#crLast').value || '').trim() || 'Reed';
+    const num = clamp(+$('#crNum').value || 7, 0, 99);
+    const town = $('#crTown').value;
+    C = { v: 1, me: newPlayer(first, last, pos, num), stage: 'hs', year: 1, school: hsTeam(town), log: [], points: 3, stars: null, offers: [] };
+    newSeason();
+    UI.render();
+  };
+  A.crNew = () => {
+    if (!confirm('Start a new career? This one is deleted.')) return;
+    C = null;
+    localStorage.removeItem(KEY);
+    UI.render();
+  };
+  A.crMenu = () => A.crNew();
+  A.crTrain = (d) => {
+    const c = load(), me = c.me, k = d.k;
+    const need = cost(me.ratings[k]);
+    if ((c.points || 0) < need || me.ratings[k] >= 99) return;
+    c.points -= need;
+    me.ratings[k]++;
+    rate(me);
+    save();
+    UI.render();
+  };
+  function simOne() {
+    const rec = buildRec();
+    lend();
+    try {
+      const g = new E.Game(rec);
+      let n = 0;
+      while (!g.over && n++ < 8000) g.step({});
+      afterGame(g);
+    } finally {
+      unlend();
+    }
+  }
+  A.crSim = () => {
+    simOne();
+    UI.render();
+  };
+  A.crSimAll = () => {
+    const c = load();
+    let n = 0;
+    while (!c.season.done && n++ < 30) simOne();
+    UI.render();
+  };
+  A.crAdvance = () => {
+    advance();
+    C.news = C.last = null;
+    save();
+    UI.render();
+  };
+  A.crSign = (d) => {
+    advance(d.v);
+    C.news = `You signed with ${d.v}!`;
+    C.last = null;
+    save();
+    UI.render();
+  };
+  A.crDeclare = () => {
+    advance('draft');
+    UI.render();
+  };
+  A.crRetire = () => {
+    if (!confirm('Retire now?')) return;
+    advance('retire');
+    UI.render();
+  };
+  A.crGoPro = () => {
+    const c = load();
+    c.stage = 'nfl';
+    c.year = 1;
+    c.news = c.last = null;
+    newSeason();
+    UI.render();
+  };
+  A.crPlay = () => {
+    const rec = buildRec();
+    lend();
+    $('#app').classList.remove('on-home');
+    document.body.classList.remove('on-home');
+    if (UI.live) {
+      UI.live.destroy();
+      UI.live = null;
+    }
+    UI.view = 'retro';
+    UI.retro = null;
+    render0();
+    UI.retro = new UI.Retro(rec);
+    UI.retro.mount();
+    const q = document.querySelector('[data-act="retroQuit"]');
+    if (q) q.textContent = '‹ Career';
+    if (window.matchMedia && window.matchMedia('(max-width: 860px)').matches) {
+      try {
+        UI.retro.fullscreen();
+      } catch (e) {}
+    }
+  };
+  // When a career game ends, the result goes to your career.
+  const R = UI.Retro && UI.Retro.prototype;
+  if (R) {
+    const fin0 = R.finish;
+    R.finish = function (...a) {
+      if (this.rec && this.rec.career && !this.done) {
+        afterGame(this.g);
+        unlend();
+        this.rec.exhibition = true;
+      }
+      return fin0.apply(this, a);
+    };
+  }
+  const quit0 = A.retroQuit;
+  A.retroQuit = (...x) => {
+    const r = UI.retro;
+    if (!(r && r.rec && r.rec.career)) return quit0 && quit0(...x);
+    if (!r.done) {
+      if (!confirm('Leave this game? The rest of it is simmed.')) return;
+      const g = r.g;
+      let n = 0;
+      r.alive = false;
+      while (!g.over && n++ < 8000) g.step({});
+      afterGame(g);
+      unlend();
+      r.done = true;
+    }
+    try {
+      r.alive = false;
+      r.destroy();
+    } catch (e) {}
+    UI.retro = null;
+    if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+    UI.go('career');
+  };
+  GM.Career.tile = () => {
+    const c = load();
+    if (!c) return { tag: 'NEW', sub: 'Start in high school, get recruited, play college, get drafted.' };
+    if (c.stage === 'retired') return { tag: 'RETIRED', sub: `${c.me.first} ${c.me.last} · ${c.hof ? 'Hall of Famer' : 'career over'}` };
+    return { tag: 'CONTINUE', sub: `${c.me.pos} ${c.me.first} ${c.me.last} · ${c.stage === 'draftday' ? 'Draft day' : stageLabel(c)}`, team: myTeamObj(c) };
+  };
 })(window.GM);
 
 </script>
