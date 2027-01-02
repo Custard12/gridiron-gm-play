@@ -34875,19 +34875,19 @@ void main(){
       const ctx = f.ctx;
       ctx.save();
       ctx.setTransform(f.dpr, 0, 0, f.dpr, 0, 0);
-      if (this.mode === 'live' && this.kind === 'pass' && this.tPlay < this.routesShow && !this.thrown) {
-        const k = 1 - Math.max(0, this.tPlay - this.routesShow + 0.5) / 0.5;
-        ctx.globalAlpha = k;
+      // Routes are traced as the receivers run them, never drawn ahead of time.
+      if (this.mode === 'live' && this.kind === 'pass' && !this.thrown) {
+        ctx.globalAlpha = 0.8;
         ctx.lineWidth = 2.5;
         ctx.setLineDash([7, 6]);
         ctx.strokeStyle = 'rgba(255,255,255,0.85)';
         ctx.shadowColor = 'rgba(0,0,0,0.6)';
         ctx.shadowBlur = 4;
-        for (const w of [...this.wrs, this.rb].filter((q) => q && q.route)) {
+        for (const w of [...this.wrs, this.rb].filter((q) => q && q.route && q.trail && q.trail.length)) {
           ctx.beginPath();
           const a = P(this.X(w.sx), w.sy, 0.05);
           ctx.moveTo(a.x, a.y);
-          for (const b of w.route) {
+          for (const b of w.trail.concat([{ x: w.x, y: w.y }])) {
             const q = P(this.X(b.x), b.y, 0.05);
             ctx.lineTo(q.x, q.y);
           }
@@ -35016,6 +35016,7 @@ void main(){
         o.vx = o.vy = 0;
       }
       this.assignRoutes(k);
+      for (const o of this.players) o.trail = null;
       this.tape = { t0: performance.now(), f: [] };
       this.mode = 'live';
       this.tPlay = 0;
@@ -35362,6 +35363,13 @@ void main(){
     update(dt) {
       this.tPlay += dt;
       const t = this.tPlay;
+      if (this.kind === 'pass' && !this.thrown && this.wrs) {
+        for (const w of [...this.wrs, this.rb]) {
+          if (!w || !w.route) continue;
+          const tr = (w.trail = w.trail || []), l = tr[tr.length - 1];
+          if (!l || Math.hypot(w.x - l.x, w.y - l.y) > 0.8) tr.push({ x: w.x, y: w.y });
+        }
+      }
       const qb = this.qb, ball = this.ball;
       // Handoff on a run.
       if (this.kind === 'run' && ball.held === qb && t > this.handoffAt && this.rb) {
