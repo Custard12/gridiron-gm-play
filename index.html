@@ -39150,7 +39150,7 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     if (list.length > COUNTS[me.pos]) list.pop();
     return out;
   }
-  const benched = (c) => c.stage === 'college' && c.year === 1 && !c.po && c.week < (c.bench || 0);
+  const benched = (c) => c.stage === 'college' && c.year === (c.benchYear || 1) && !c.po && c.week < (c.bench || 0);
   function buildRec() {
     const c = load(), g = c.sched[c.week] || c.po;
     const s = S();
@@ -39280,6 +39280,8 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
       else if (avg > 17) aw.push('All-American');
       else if (avg > 12) aw.push('All-Conference');
       if (sn.champ) aw.push('National Champion');
+      // Sometimes the head coach leaves for another job.
+      c.coachLeft = c.year < 4 && Math.random() < 0.15;
     } else {
       if (avg > 26 && sn.w >= 11) aw.push('League MVP');
       if (avg > 17) aw.push('Pro Bowl');
@@ -39389,6 +39391,8 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
       const sch = c.recruit && c.recruit.schools.find((x) => x.name === row[0]);
       c.depth = sch ? depthFor(c, sch) : 'Backup';
       c.bench = { Starter: 0, Compete: 2, Backup: 4 }[c.depth];
+      c.benchYear = 1;
+      c.schools = [row[0]];
       grow(me, 5);
     } else if (c.stage === 'college') {
       if (choice === 'draft' || c.year >= 4) return draft();
@@ -39407,7 +39411,7 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     const col = c.log.filter((x) => x.stage === 'college');
     const prod = col.reduce((a, x) => a + gScore(me.pos, x.st) / Math.max(1, x.gp), 0) / Math.max(1, col.length);
     const awards = col.reduce((a, x) => a + x.awards.length, 0);
-    const grade = D(me.ovr) + prod * 0.5 + awards * 2 + U.normal(0, 3);
+    const grade = D(me.ovr) + prod * 0.5 + awards * 2 + ({ 1: 3, 2: 1.5, 3: 0, 4: -1.5 }[c.school.tier] || 0) + U.normal(0, 3);
     let overall = Math.round(clamp(260 - (grade - 60) * 7.5, 1, 300));
     const ts = S().teams.slice().sort(() => Math.random() - 0.5);
     const team = ts[0];
@@ -39467,7 +39471,7 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     const me = c.me, t = myTeamObj(c);
     return `<div class="cr-player" style="--c1:${esc(t.c1 || '#223')};--c2:${esc(t.c2 || '#fff')}">
       <div class="cr-num">${me.number}</div>
-      <div class="cr-who"><small>${esc(POS[me.pos])} · Age ${me.age}</small><b>${esc(me.first)} ${esc(me.last)}</b><span>${esc(stageLabel(c))}${c.stage === 'hs' && c.recruit ? ` · #${c.recruit.rank} national` : c.stage === 'college' && c.year === 1 && c.depth ? ` · ${c.depth}` : ''}</span></div>
+      <div class="cr-who"><small>${esc(POS[me.pos])} · Age ${me.age}</small><b>${esc(me.first)} ${esc(me.last)}</b><span>${esc(stageLabel(c))}${c.stage === 'hs' && c.recruit ? ` · #${c.recruit.rank} national` : c.stage === 'college' && c.year === (c.benchYear || 1) && c.depth ? ` · ${c.depth}` : ''}</span></div>
       <div class="cr-ovr"><b>${D(me.ovr)}</b>OVR${c.stage === 'hs' && c.stars ? `<em class="cr-stars">${starRow(c.stars)}</em>` : ''}</div>
     </div>`;
   }
@@ -39493,7 +39497,7 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
         ${c.draft.overall ? `<p>With the ${ord(c.draft.pick)} pick in round ${c.draft.round} (${ord(c.draft.overall)} overall), the</p>` : '<p>You went undrafted, but the</p>'}
         <div class="cr-draft-logo">${badge(t, true)}</div>
         <h2>${esc(t.region)} ${esc(t.name)}</h2>
-        <p>${c.draft.overall ? `select ${esc(c.me.pos)} ${esc(c.me.first)} ${esc(c.me.last)}, ${esc(c.me.college || '')}.` : 'sign you as a free agent. Time to prove everyone wrong.'}</p>
+        <p>${c.draft.overall ? `select ${esc(c.me.pos)} ${esc(c.me.first)} ${esc(c.me.last)}, ${esc(c.me.college || '')}${c.schools && c.schools.length > 1 ? ` (by way of ${esc(c.schools.slice(0, -1).join(', '))})` : ''}.` : 'sign you as a free agent. Time to prove everyone wrong.'}</p>
       </div><button class="ex-play" data-act="crGoPro">START ROOKIE SEASON</button>`;
     } else if (c.stage === 'retired') {
       const pro = c.log.filter((x) => x.stage === 'nfl');
@@ -39579,6 +39583,35 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
         return `<li><button data-act="crSign" data-v="${esc(o.name)}" data-walk="${walk ? 1 : ''}">${chip(colTeam(r))}<span>${esc(o.name)}${R && R.committed === o.name ? ' ✅' : ''} <small>${esc(r[1])} · ${['', 'National power', 'Top program', 'Power conference', 'Rising program'][r[4]]} · Playing time: ${depth}</small></span><b>SIGN</b></button></li>`;
       }).join('')}</ul></div>`;
   }
+  function portalHTML(c) {
+    const P0 = c.portal;
+    return `<div class="cr-card rc"><div class="cr-lbl">🔁 TRANSFER PORTAL</div>
+      <p class="cr-note">You're in the portal. ${P0.schools.length} program${P0.schools.length === 1 ? '' : 's'} reached out. You keep your ${YEAR.college[c.year]} year of eligibility wherever you go, but you have to earn your spot again.</p>
+      <ul class="rc-list">${P0.schools.map((x) => {
+        const r = colByName(x.name), t = colTeam(r);
+        return `<li>${chip(t)}<div class="rc-main"><div class="rc-name">${esc(x.name)} <small>${esc(r[1])} · ${x.w}-${x.l} last year</small></div>${bar(x.interest)}<div class="rc-tags">${x.pitch.map((q) => `<span>${esc(q)}</span>`).join('')}<span class="pt">Playing time: ${x.depth}</span></div></div>
+          <div class="rc-btns"><button class="rc-mini gold" data-act="crTransfer" data-v="${esc(x.name)}">Transfer</button></div></li>`;
+      }).join('')}</ul>
+      <div class="cr-btns"><button class="cr-sim" data-act="crPortalBack">Withdraw and stay at ${esc(c.school.region)}</button></div>
+      <p class="cr-note">Going back isn't free: ${c.coachLeft ? 'the new staff may not see you as the starter.' : 'your coaches know you were looking, and you may have to win your job back.'}</p></div>`;
+  }
+  function openPortal(c) {
+    const g = grade(c);
+    const rows = COLLEGES.filter((r) => r[0] !== c.school.region);
+    const list = [];
+    for (const r of rows.sort(rnd)) {
+      const interest = clamp(Math.round(48 + (g - BAR[r[4]]) * 5 + U.normal(0, 8)), 0, 100);
+      if (interest < 55) continue;
+      const pitch = PITCH[r[4]].slice().sort(rnd).slice(0, 2);
+      const d = g - BAR[r[4]] + U.normal(0, 2);
+      list.push({ name: r[0], tier: r[4], interest, pitch, depth: d >= 4 ? 'Starter' : d >= -3 ? 'Compete' : 'Backup', w: U.ri(3, 11), l: 0 });
+    }
+    list.sort((a, b) => a.tier - b.tier || b.interest - a.interest);
+    let out = list.slice(0, 7);
+    if (out.length < 2) out = out.concat(COLLEGES.filter((r) => r[4] === 4 && r[0] !== c.school.region && !out.some((x) => x.name === r[0])).slice(0, 2 - out.length).map((r) => ({ name: r[0], tier: 4, interest: 60, pitch: PITCH[4].slice(0, 2), depth: 'Compete', w: U.ri(3, 9), l: 0 })));
+    for (const x of out) x.l = 12 - x.w;
+    c.portal = { schools: out };
+  }
   function seasonEnd(c) {
     const sn = c.season;
     const aw = sn.awards || [];
@@ -39589,9 +39622,12 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     } else if (c.stage === 'hs') {
       next = signHTML(c);
     } else if (c.stage === 'college') {
-      next = c.year >= 3
-        ? `<div class="cr-btns"><button class="ex-play" data-act="crDeclare">DECLARE FOR THE DRAFT</button>${c.year < 4 ? '<button class="cr-sim" data-act="crAdvance">Return for senior year</button>' : ''}</div>`
-        : `<button class="ex-play" data-act="crAdvance">NEXT SEASON</button>`;
+      if (c.portal) return portalHTML(c);
+      const portalBtn = c.year < 4 ? `<button class="cr-sim" data-act="crPortal">🔁 Enter the transfer portal</button>` : '';
+      const why = c.coachLeft ? `<div class="cr-news">📰 Your head coach left ${esc(c.school.region)} for another job. Nobody would blame you for looking around.</div>` : c.depth !== 'Starter' && c.year === (c.benchYear || 1) ? `<div class="cr-news">You didn't start every game this year. The transfer portal is an option.</div>` : '';
+      next = why + (c.year >= 3
+        ? `<div class="cr-btns"><button class="ex-play" data-act="crDeclare">DECLARE FOR THE DRAFT</button>${c.year < 4 ? '<button class="cr-sim" data-act="crAdvance">Return for senior year</button>' : ''}${portalBtn}</div>`
+        : `<div class="cr-btns"><button class="ex-play" data-act="crAdvance">STAY AT ${esc(c.school.region.toUpperCase())}</button>${portalBtn}</div>`);
     } else {
       next = `<div class="cr-btns"><button class="ex-play" data-act="crAdvance">NEXT SEASON</button><button class="cr-sim" data-act="crRetire">Retire</button></div>`;
     }
@@ -39679,6 +39715,7 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     if (c0 && c0.recruit) c0.recruit.campLog = null;
     advance();
     C.news = C.last = null;
+    C.coachLeft = false;
     save();
     UI.render();
   };
@@ -39687,6 +39724,7 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     if (d.walk) {
       C.depth = 'Backup';
       C.bench = 4;
+      C.benchYear = 1;
     }
     C.news = `You ${d.walk ? 'walked on at' : 'signed with'} ${d.v}! Playing time: ${C.depth || 'Backup'}.`;
     C.last = null;
@@ -39779,6 +39817,50 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
         R.campLog = `${x.name} camp: the coaches loved your work. Interest ${x.interest}${x.offered ? ', and they offered!' : '.'} Playing time there: ${depthFor(c, x)}.`;
       }
     }
+    save();
+    UI.render();
+  };
+  A.crPortal = () => {
+    const c = load();
+    if (c.stage !== 'college' || c.year >= 4) return;
+    openPortal(c);
+    save();
+    UI.render();
+  };
+  A.crPortalBack = () => {
+    const c = load();
+    c.portal = null;
+    advance();
+    // Your old spot may not be waiting for you.
+    const lose = c.coachLeft ? 0.45 : 0.3;
+    if (Math.random() < lose) {
+      c.depth = 'Compete';
+      c.bench = 2;
+      c.benchYear = c.year;
+      c.news = `You withdrew from the portal and stayed at ${c.school.region}, but you have to win your job back.`;
+    } else c.news = `You withdrew from the portal and stayed at ${c.school.region}. Your spot is still yours.`;
+    c.coachLeft = false;
+    c.last = null;
+    save();
+    UI.render();
+  };
+  A.crTransfer = (d) => {
+    const c = load();
+    const x = c.portal && c.portal.schools.find((y) => y.name === d.v);
+    const row = colByName(d.v);
+    if (!x || !row) return;
+    const from = c.school.region;
+    c.portal = null;
+    c.coachLeft = false;
+    c.school = colTeam(row);
+    c.me.college = row[0];
+    (c.schools = c.schools || [from]).push(row[0]);
+    advance();
+    c.depth = x.depth;
+    c.bench = { Starter: 0, Compete: 2, Backup: 4 }[x.depth];
+    c.benchYear = c.year;
+    c.news = `You transferred from ${from} to ${row[0]}! Playing time: ${x.depth}.`;
+    c.last = null;
     save();
     UI.render();
   };
