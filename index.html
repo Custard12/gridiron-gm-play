@@ -1489,6 +1489,37 @@ body:has(#app.on-home) .m-tabs { display: none !important; }
   .home-tile.sm { min-height: 130px; }
   .home-tiles { gap: 10px; }
 }
+/* Career recruiting */
+.rc-prof { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: .85rem; margin-bottom: 8px; }
+.rc-prof b { font-family: 'Big Shoulders Display', Inter, sans-serif; font-size: 1.3rem; }
+.rc-prof .cr-stars { font-size: 1.1rem; }
+.rc-commit { background: rgba(74, 222, 128, .12); border: 1px solid rgba(74, 222, 128, .4); border-radius: 10px; padding: 6px 10px; margin-bottom: 8px; display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: .9rem; }
+.rc-act { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 8px; font-size: .82rem; }
+.rc-act button { padding: 7px 10px; border-radius: 10px; border: 1px solid rgba(245, 184, 46, .5); background: rgba(245, 184, 46, .12); color: #fff; font: inherit; font-weight: 700; }
+.rc-act small { opacity: .65; }
+.rc-act.done { color: #4ade80; }
+.rc-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.rc-list li { display: flex; align-items: center; gap: 10px; padding: 8px; border-radius: 12px; background: rgba(255, 255, 255, .04); }
+.rc-list .cr-chip { width: 38px; height: 38px; }
+.rc-main { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.rc-name { font-size: .92rem; font-weight: 700; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.rc-name small { font-weight: 400; opacity: .65; }
+.rc-st { margin-left: auto; font-size: .62rem; letter-spacing: .12em; padding: 2px 6px; border-radius: 4px; background: rgba(255, 255, 255, .1); }
+.rc-st.of { background: #f5b82e; color: #111; }
+.rc-st.cm { background: #4ade80; color: #062; }
+.rc-bar { display: block; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .1); overflow: hidden; }
+.rc-bar i { display: block; height: 100%; background: linear-gradient(90deg, #60a5fa, #f5b82e); border-radius: 3px; }
+.rc-tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.rc-tags span { font-size: .66rem; padding: 1px 6px; border-radius: 8px; background: rgba(255, 255, 255, .08); opacity: .85; }
+.rc-tags span.pt { background: rgba(96, 165, 250, .25); }
+.rc-btns { display: grid; gap: 4px; }
+.rc-mini { padding: 6px 9px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, .2); background: rgba(255, 255, 255, .07); color: #fff; font: inherit; font-size: .75rem; font-weight: 700; white-space: nowrap; }
+.rc-mini.gold { background: #f5b82e; color: #111; border-color: #f5b82e; }
+.rc-camps { display: grid; gap: 8px; margin-top: 8px; }
+.rc-camps button { display: grid; gap: 2px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .16); background: rgba(255, 255, 255, .06); color: #fff; font: inherit; }
+.rc-camps small { opacity: .7; font-size: .76rem; }
+.cr-bench { color: #93c5fd; font-size: .86rem; margin: 6px 0 0; }
+.rc-list .cr-chip b, .cr-offers .cr-chip b, .cr-sched .cr-chip b { font-size: .62rem; letter-spacing: -.02em; }
 
 </style>
 <meta name="theme-color" content="#0b111b">
@@ -39119,6 +39150,7 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     if (list.length > COUNTS[me.pos]) list.pop();
     return out;
   }
+  const benched = (c) => c.stage === 'college' && c.year === 1 && !c.po && c.week < (c.bench || 0);
   function buildRec() {
     const c = load(), g = c.sched[c.week] || c.po;
     const s = S();
@@ -39134,7 +39166,7 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     } else {
       teams[meSide] = teamRec(c.school, -50, meSide);
       teams[opSide] = teamRec(g.opp, -51, opSide);
-      lu[meSide] = withMe(fakeLineup(c.school, -50), c.me);
+      lu[meSide] = benched(c) ? fakeLineup(c.school, -50) : withMe(fakeLineup(c.school, -50), c.me);
       lu[opSide] = fakeLineup(g.opp, -51);
     }
     temp.push(c.me);
@@ -39187,6 +39219,7 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     const ps = game.pstats[ME] || {};
     for (const k of SK) x[k] = ps[k] || 0;
     Object.assign(g, { played: true, us, them, x });
+    c.news = null;
     const sn = c.season;
     sn.gp++;
     for (const k of SK) sn.st[k] = (sn.st[k] || 0) + x[k];
@@ -39214,8 +39247,8 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
       else if (res === 'L') sn.l++;
       else sn.t++;
       c.week++;
-      // Scouts notice big games.
-      if (c.stage === 'hs' && c.year === 2 && sc > 22 && Math.random() < 0.5) addOffer(true);
+      // Every high school game moves your recruitment.
+      if (c.stage === 'hs') recruitTick(c, sc);
       if (c.week >= c.sched.length) {
         if (sn.w >= PO_WINS[c.stage]) nextPO();
         else endSeason();
@@ -39257,24 +39290,86 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     c.log.push({ stage: c.stage, year: c.year, team: myTeamObj(c).region + ' ' + myTeamObj(c).name, gp: sn.gp, w: sn.w, l: sn.l, st: { ...sn.st }, ovr: me.ovr, awards: aw, champ: sn.champ });
     // Recruiting: stars follow your rating and how you played.
     if (c.stage === 'hs') {
-      c.stars = clamp(Math.round((D(me.ovr) - 44) / 5 + (avg - 10) / 8), 1, 5);
-      if (c.year === 1) {
-        c.offers = [];
-        const n = [1, 2, 3, 4, 5][c.stars - 1];
-        for (let i = 0; i < n; i++) addOffer();
-      }
+      if (!c.recruit) initRecruit(c);
+      recruitTick(c, avg);
+      // The summer before senior year: camps.
+      if (c.year === 1) c.recruit.campsLeft = 2;
     }
   }
-  function addOffer(one) {
-    const c = C;
-    const s = c.stars || 2;
-    const tiers = { 5: [1, 1, 1, 2], 4: [1, 2, 2, 3], 3: [2, 3, 3, 4], 2: [3, 4, 4, 4], 1: [4, 4, 4, 4] }[s];
-    const t = pick(tiers);
-    const have = new Set((c.offers || []).map((o) => o.name));
-    const row = COLLEGES.filter((r) => r[4] === t && !have.has(r[0])).sort(() => Math.random() - 0.5)[0];
-    if (!row) return;
-    (c.offers = c.offers || []).push({ name: row[0], tier: t });
-    if (one) c.news = `${row[0]} offers you a scholarship after that game!`;
+  /* ---------- recruiting ---------- */
+  // Each program has a bar; how far you clear it decides how much they want you.
+  const BAR = { 1: 70, 2: 64, 3: 58, 4: 52 };
+  const PITCH = { 1: ['Title contender', 'NFL pipeline', 'National TV every week'], 2: ['Big stage', 'NFL pipeline', 'Great facilities'], 3: ['Early playing time', 'Great facilities', 'Loyal fans'], 4: ['Early playing time', 'Starts freshmen', 'Rising program'] };
+  const rnd = () => Math.random() - 0.5;
+  function grade(c) {
+    const sn = c.season;
+    const avg = sn && sn.gp ? sn.score / sn.gp : 9;
+    return D(c.me.ovr) + avg * 0.55 + ((c.recruit && c.recruit.buzz) || 0);
+  }
+  const rankFor = (g) => clamp(Math.round(3000 * Math.exp(-(g - 50) / 5.2)), 1, 3000);
+  const starsFor = (r) => (r <= 32 ? 5 : r <= 330 ? 4 : r <= 1200 ? 3 : r <= 2400 ? 2 : 1);
+  function addSchool(c, row, interest) {
+    const R = c.recruit;
+    if (!row || R.schools.some((x) => x.name === row[0])) return null;
+    const pitch = PITCH[row[4]].slice().sort(rnd).slice(0, 2);
+    const dist = U.ri(30, 2300);
+    if (dist < 350) pitch.unshift('Close to home');
+    const x = { name: row[0], tier: row[4], interest: Math.round(interest), offered: false, visited: 0, dist, pitch };
+    R.schools.push(x);
+    return x;
+  }
+  function depthFor(c, sch) {
+    const d = grade(c) - BAR[sch.tier];
+    return d >= 4 ? 'Starter' : d >= -3 ? 'Compete' : 'Backup';
+  }
+  function refreshRank(c) {
+    const R = c.recruit;
+    R.rank = rankFor(grade(c));
+    R.posRank = Math.max(1, Math.round(R.rank / (c.me.pos === 'WR' ? 7 : c.me.pos === 'RB' ? 11 : 13)));
+    c.stars = starsFor(R.rank);
+  }
+  function initRecruit(c) {
+    c.recruit = { schools: [], officialLeft: 5, committed: null, acted: -1, buzz: 0, campsLeft: 0, camps: [] };
+    for (const row of COLLEGES.filter((r) => r[4] >= 3).sort(rnd).slice(0, 4)) addSchool(c, row, 18 + Math.random() * 20);
+    for (const o of c.offers || []) {
+      const x = addSchool(c, colByName(o.name), 72) || c.recruit.schools.find((y) => y.name === o.name);
+      if (x) x.offered = true;
+    }
+    refreshRank(c);
+  }
+  const say = (c, t) => (c.news = c.news ? c.news + ' · ' + t : t);
+  function recruitTick(c, sc) {
+    const R = c.recruit;
+    if (!R) return;
+    const g = grade(c);
+    // New programs notice a rising player.
+    for (const row of COLLEGES.slice().sort(rnd)) {
+      if (R.schools.length >= 12) break;
+      if (g > BAR[row[4]] - 7 && Math.random() < 0.1 + (sc > 20 ? 0.1 : 0)) {
+        const x = addSchool(c, row, 25 + Math.random() * 10);
+        if (x) say(c, `${x.name} has started recruiting you`);
+      }
+    }
+    for (const x of R.schools) {
+      const committed = R.committed === x.name;
+      const target = clamp(48 + (g - BAR[x.tier]) * 5 + x.visited * 7 + (committed ? 12 : 0) - (R.committed && !committed ? 8 : 0), 0, 100);
+      x.interest = Math.round(clamp(x.interest + (target - x.interest) * 0.3 + (sc > 20 ? 3 : sc < 5 ? -3 : 0) + U.normal(0, 2), 0, 100));
+      if (!x.offered && x.interest >= 70) {
+        x.offered = true;
+        say(c, `🎉 ${x.name} offered you a scholarship`);
+      } else if (x.offered && !committed && x.interest < 42) {
+        x.offered = false;
+        say(c, `${x.name} pulled their offer`);
+      } else if (committed && x.interest < 30) {
+        x.offered = false;
+        R.committed = null;
+        say(c, `${x.name} moved on. You're uncommitted`);
+      }
+    }
+    refreshRank(c);
+  }
+  function offers(c) {
+    return c.recruit ? c.recruit.schools.filter((x) => x.offered) : [];
   }
 
   /* ---------- moving between stages ---------- */
@@ -39291,6 +39386,9 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
       c.year = 1;
       c.school = colTeam(row);
       me.college = row[0];
+      const sch = c.recruit && c.recruit.schools.find((x) => x.name === row[0]);
+      c.depth = sch ? depthFor(c, sch) : 'Backup';
+      c.bench = { Starter: 0, Compete: 2, Backup: 4 }[c.depth];
       grow(me, 5);
     } else if (c.stage === 'college') {
       if (choice === 'draft' || c.year >= 4) return draft();
@@ -39369,7 +39467,7 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     const me = c.me, t = myTeamObj(c);
     return `<div class="cr-player" style="--c1:${esc(t.c1 || '#223')};--c2:${esc(t.c2 || '#fff')}">
       <div class="cr-num">${me.number}</div>
-      <div class="cr-who"><small>${esc(POS[me.pos])} · Age ${me.age}</small><b>${esc(me.first)} ${esc(me.last)}</b><span>${esc(stageLabel(c))}</span></div>
+      <div class="cr-who"><small>${esc(POS[me.pos])} · Age ${me.age}</small><b>${esc(me.first)} ${esc(me.last)}</b><span>${esc(stageLabel(c))}${c.stage === 'hs' && c.recruit ? ` · #${c.recruit.rank} national` : c.stage === 'college' && c.year === 1 && c.depth ? ` · ${c.depth}` : ''}</span></div>
       <div class="cr-ovr"><b>${D(me.ovr)}</b>OVR${c.stage === 'hs' && c.stars ? `<em class="cr-stars">${starRow(c.stars)}</em>` : ''}</div>
     </div>`;
   }
@@ -39381,6 +39479,10 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
   }
   function hubHTML() {
     const c = load();
+    if (c.stage === 'hs' && !c.recruit) {
+      initRecruit(c);
+      save();
+    }
     const sn = c.season;
     const head = `<header class="exs-head"><button class="ex-back" data-act="homeBack" aria-label="Back">‹</button><h1>CAREER</h1><button class="ex-dice" data-act="crMenu" aria-label="Career menu">⋯</button></header>`;
     let body = '';
@@ -39415,8 +39517,10 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
           <div class="cr-lbl">${c.po ? esc(c.po.round).toUpperCase() : `WEEK ${c.week + 1} · ${sn.w}-${sn.l}${sn.t ? '-' + sn.t : ''}`}</div>
           <div class="cr-mu">${chip(t)}<span class="ht-vs">${g.home ? 'VS' : '@'}</span>${chip(o)}</div>
           <div class="cr-opp">${esc(o.region)} <b>${esc(o.name)}</b></div>
-          <div class="cr-btns"><button class="ex-play" data-act="crPlay">PLAY GAME</button><button class="cr-sim" data-act="crSim">Sim game</button>${c.po ? '' : '<button class="cr-sim" data-act="crSimAll">Sim season</button>'}</div>
+          ${benched(c) ? `<p class="cr-bench">You're ${c.depth === 'Backup' ? 'behind the starter' : 'in a position battle'}. You get your shot in week ${c.bench + 1}.</p>` : ''}
+          <div class="cr-btns">${benched(c) ? '<button class="ex-play" data-act="crSim">SIM GAME (ON THE BENCH)</button>' : '<button class="ex-play" data-act="crPlay">PLAY GAME</button><button class="cr-sim" data-act="crSim">Sim game</button>'}${c.po ? '' : '<button class="cr-sim" data-act="crSimAll">Sim season</button>'}</div>
         </div>
+        ${c.stage === 'hs' ? recruitHTML(c) : ''}
         ${statsBox(c.me.pos, sn.st, 'This season')}
         ${trainHTML(c)}
         ${seasonTable(c)}`;
@@ -39424,19 +39528,66 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     return `<div class="home cr" role="main"><div class="home-bg" aria-hidden="true"><i class="home-lights"></i><i class="home-turf"></i></div>${head}${c.stage === 'retired' ? '' : playerCard(c)}${body}</div>`;
   }
   const ord = (n) => n + (['th', 'st', 'nd', 'rd'][(n % 100 - 20) % 10] || ['th', 'st', 'nd', 'rd'][n % 100] || 'th');
+  const bar = (v) => `<span class="rc-bar"><i style="width:${clamp(v, 0, 100)}%"></i></span>`;
+  function recruitHTML(c, offseason) {
+    const R = c.recruit;
+    if (!R) return '';
+    const can = !offseason && R.acted !== c.week && !c.season.done;
+    const senior = c.year === 2;
+    const list = R.schools.slice().sort((a, b) => (b.name === R.committed) - (a.name === R.committed) || b.offered - a.offered || b.interest - a.interest);
+    return `<div class="cr-card rc">
+      <div class="cr-lbl">RECRUITING</div>
+      <div class="rc-prof"><span class="cr-stars">${starRow(c.stars || 1)}</span><span><b>#${R.rank}</b> nationally</span><span><b>#${R.posRank}</b> ${esc(c.me.pos)}</span><span><b>${offers(c).length}</b> offer${offers(c).length === 1 ? '' : 's'}</span></div>
+      ${R.committed ? `<div class="rc-commit">Committed to <b>${esc(R.committed)}</b> <button class="rc-mini" data-act="crDecommit">Decommit</button></div>` : ''}
+      ${can ? `<div class="rc-act"><span>This week:</span><button data-act="crTape">🎬 Highlight tape</button><button data-act="crExtra">🏋️ Extra workouts</button><small>or visit a school below</small></div>` : !offseason && !c.season.done ? '<div class="rc-act done">✓ This week\'s recruiting move is done</div>' : ''}
+      <ul class="rc-list">${list.map((x) => {
+        const r = colByName(x.name), t = colTeam(r);
+        const status = R.committed === x.name ? '<b class="rc-st cm">COMMITTED</b>' : x.offered ? '<b class="rc-st of">OFFER</b>' : `<b class="rc-st">${x.interest >= 55 ? 'Warm' : x.interest >= 35 ? 'Watching' : 'Cold'}</b>`;
+        const visitOk = can && (senior ? R.officialLeft > 0 : true) && x.visited < 2;
+        return `<li>${chip(t)}<div class="rc-main"><div class="rc-name">${esc(x.name)} <small>${esc(r[1])}</small>${status}</div>${bar(x.interest)}<div class="rc-tags">${x.pitch.map((p) => `<span>${esc(p)}</span>`).join('')}${x.visited ? `<span class="pt">Playing time: ${depthFor(c, x)}</span>` : ''}<span>${x.dist} mi</span></div></div>
+          <div class="rc-btns">${visitOk ? `<button class="rc-mini" data-act="crVisit" data-v="${esc(x.name)}">${senior ? 'Official visit' : 'Visit'}</button>` : ''}${x.offered && R.committed !== x.name ? `<button class="rc-mini gold" data-act="crCommit" data-v="${esc(x.name)}">Commit</button>` : ''}</div></li>`;
+      }).join('')}</ul>
+      <p class="cr-note">${senior ? `${R.officialLeft} official visit${R.officialLeft === 1 ? '' : 's'} left. ` : ''}Big games raise your ranking and heat up schools. Bad ones cool them off, and a school can pull an offer until you commit. Visits reveal how much you'd play.</p>
+    </div>`;
+  }
+  function campHTML(c) {
+    const R = c.recruit;
+    const top = R.schools.slice().sort((a, b) => b.interest - a.interest).slice(0, 4);
+    return `<div class="cr-card rc"><div class="cr-lbl">SUMMER CAMPS · PICK ${R.campsLeft} MORE</div>
+      <p class="cr-note">Camps are where coaches see you up close. The elite camp tests you against the best in the country; a school camp makes that school want you more.</p>
+      <div class="rc-camps">
+        ${R.camps.includes('elite') ? '' : '<button data-act="crCamp" data-v="elite"><b>⭐ National Elite Camp</b><small>40-yard dash, drills and 1-on-1s. Big ranking swing either way.</small></button>'}
+        ${top.filter((x) => !R.camps.includes(x.name)).map((x) => `<button data-act="crCamp" data-v="${esc(x.name)}"><b>${esc(x.name)} camp</b><small>Interest ${x.interest} → more, plus a look at their depth chart</small></button>`).join('')}
+      </div>
+      ${R.campLog ? `<div class="cr-news">${esc(R.campLog)}</div>` : ''}</div>`;
+  }
+  function signHTML(c) {
+    const R = c.recruit;
+    let list = offers(c);
+    let walk = false;
+    if (!list.length) {
+      walk = true;
+      list = (R ? R.schools.slice().sort((a, b) => b.interest - a.interest).slice(0, 2) : []);
+      if (!list.length) list = [{ name: COLLEGES[COLLEGES.length - 1][0], tier: 4 }];
+    }
+    list = list.slice().sort((a, b) => (b.name === (R && R.committed)) - (a.name === (R && R.committed)));
+    return `<div class="cr-card"><div class="cr-lbl">SIGNING DAY · ${walk ? 'NO OFFERS: WALK ON' : 'PICK YOUR SCHOOL'}</div>
+      ${walk ? '<p class="cr-note">Nobody offered a scholarship, but these programs will let you walk on. You start as a backup.</p>' : ''}
+      <ul class="cr-offers pick">${list.map((o) => {
+        const r = colByName(o.name);
+        const depth = walk ? 'Backup' : depthFor(c, o);
+        return `<li><button data-act="crSign" data-v="${esc(o.name)}" data-walk="${walk ? 1 : ''}">${chip(colTeam(r))}<span>${esc(o.name)}${R && R.committed === o.name ? ' ✅' : ''} <small>${esc(r[1])} · ${['', 'National power', 'Top program', 'Power conference', 'Rising program'][r[4]]} · Playing time: ${depth}</small></span><b>SIGN</b></button></li>`;
+      }).join('')}</ul></div>`;
+  }
   function seasonEnd(c) {
     const sn = c.season;
     const aw = sn.awards || [];
     let next = '';
     if (c.stage === 'hs' && c.year === 1) {
-      next = `<div class="cr-card"><div class="cr-lbl">RECRUITING · ${starRow(c.stars)} ${c.stars}-STAR</div>
-        ${(c.offers || []).length ? `<ul class="cr-offers">${c.offers.map((o) => { const r = colByName(o.name); return `<li>${chip(colTeam(r))}<span>${esc(o.name)} <small>${esc(r[1])}</small></span></li>`; }).join('')}</ul>` : '<p class="cr-note">No offers yet. A big senior year can change that.</p>'}
-        <p class="cr-note">More offers can come in during your senior season.</p></div>
-        <button class="ex-play" data-act="crAdvance">START SENIOR SEASON</button>`;
+      const R = c.recruit;
+      next = R.campsLeft > 0 ? campHTML(c) : `${recruitHTML(c, true)}<button class="ex-play" data-act="crAdvance">START SENIOR SEASON</button>`;
     } else if (c.stage === 'hs') {
-      const offers = (c.offers || []).length ? c.offers : [{ name: COLLEGES[COLLEGES.length - 1][0], tier: 4 }, { name: COLLEGES[COLLEGES.length - 2][0], tier: 4 }];
-      next = `<div class="cr-card"><div class="cr-lbl">SIGNING DAY · PICK YOUR SCHOOL</div>
-        <ul class="cr-offers pick">${offers.map((o) => { const r = colByName(o.name); return `<li><button data-act="crSign" data-v="${esc(o.name)}">${chip(colTeam(r))}<span>${esc(o.name)} <small>${esc(r[1])} · ${['', 'National power', 'Top program', 'Power conference', 'Rising program'][r[4]]}</small></span><b>SIGN</b></button></li>`; }).join('')}</ul></div>`;
+      next = signHTML(c);
     } else if (c.stage === 'college') {
       next = c.year >= 3
         ? `<div class="cr-btns"><button class="ex-play" data-act="crDeclare">DECLARE FOR THE DRAFT</button>${c.year < 4 ? '<button class="cr-sim" data-act="crAdvance">Return for senior year</button>' : ''}</div>`
@@ -39480,6 +39631,7 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     const num = clamp(+$('#crNum').value || 7, 0, 99);
     const town = $('#crTown').value;
     C = { v: 1, me: newPlayer(first, last, pos, num), stage: 'hs', year: 1, school: hsTeam(town), log: [], points: 3, stars: null, offers: [] };
+    initRecruit(C);
     newSeason();
     UI.render();
   };
@@ -39523,6 +39675,8 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     UI.render();
   };
   A.crAdvance = () => {
+    const c0 = load();
+    if (c0 && c0.recruit) c0.recruit.campLog = null;
     advance();
     C.news = C.last = null;
     save();
@@ -39530,8 +39684,101 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
   };
   A.crSign = (d) => {
     advance(d.v);
-    C.news = `You signed with ${d.v}!`;
+    if (d.walk) {
+      C.depth = 'Backup';
+      C.bench = 4;
+    }
+    C.news = `You ${d.walk ? 'walked on at' : 'signed with'} ${d.v}! Playing time: ${C.depth || 'Backup'}.`;
     C.last = null;
+    save();
+    UI.render();
+  };
+  const R0 = () => {
+    const c = load();
+    if (c && c.stage === 'hs' && !c.recruit) initRecruit(c);
+    return c;
+  };
+  A.crVisit = (d) => {
+    const c = R0(), R = c.recruit, x = R.schools.find((y) => y.name === d.v);
+    if (!x || R.acted === c.week) return;
+    R.acted = c.week;
+    const official = c.year === 2;
+    if (official) R.officialLeft--;
+    x.visited++;
+    x.interest = Math.round(clamp(x.interest + (official ? 12 : 7) + U.normal(0, 3), 0, 100));
+    c.news = `${official ? 'Official' : 'Unofficial'} visit to ${x.name}: ${pick(['the facilities blew you away', 'you hit it off with the position coach', 'the stadium was electric', 'the coaches showed you where you fit'])}. Playing time: ${depthFor(c, x)}.`;
+    if (!x.offered && x.interest >= 70) {
+      x.offered = true;
+      c.news += ` 🎉 They offered on the spot!`;
+    }
+    save();
+    UI.render();
+  };
+  A.crTape = () => {
+    const c = R0(), R = c.recruit;
+    if (R.acted === c.week) return;
+    R.acted = c.week;
+    R.buzz = (R.buzz || 0) + 0.8 + (c.last && c.last.pts >= 3 ? 0.8 : 0);
+    for (const x of R.schools) x.interest = Math.round(clamp(x.interest + 2 + Math.random() * 3, 0, 100));
+    refreshRank(c);
+    c.news = `Your highlight tape is making the rounds. You're now #${R.rank} nationally.`;
+    save();
+    UI.render();
+  };
+  A.crExtra = () => {
+    const c = R0(), R = c.recruit;
+    if (R.acted === c.week) return;
+    R.acted = c.week;
+    c.points = (c.points || 0) + 2;
+    c.news = 'Extra workouts: +2 training points.';
+    save();
+    UI.render();
+  };
+  A.crCommit = (d) => {
+    const c = R0(), R = c.recruit, x = R.schools.find((y) => y.name === d.v);
+    if (!x || !x.offered) return;
+    if (R.committed && !confirm(`Flip your commitment from ${R.committed} to ${x.name}?`)) return;
+    R.committed = x.name;
+    x.interest = Math.max(x.interest, 80);
+    c.news = `You committed to ${x.name}! Other schools can still try to flip you before signing day.`;
+    save();
+    UI.render();
+  };
+  A.crDecommit = () => {
+    const c = R0(), R = c.recruit;
+    if (!R.committed || !confirm(`Decommit from ${R.committed}?`)) return;
+    const x = R.schools.find((y) => y.name === R.committed);
+    if (x) x.interest = Math.round(x.interest * 0.7);
+    c.news = `You decommitted from ${R.committed}.`;
+    R.committed = null;
+    save();
+    UI.render();
+  };
+  A.crCamp = (d) => {
+    const c = R0(), R = c.recruit;
+    if (R.campsLeft <= 0 || R.camps.includes(d.v)) return;
+    R.campsLeft--;
+    R.camps.push(d.v);
+    if (d.v === 'elite') {
+      const me = c.me;
+      const forty = (4.95 - (me.ratings.spd - 40) * 0.012 + U.normal(0, 0.05)).toFixed(2);
+      const perf = (D(me.ovr) - 52) / 4 + U.normal(0, 1.2);
+      R.buzz = (R.buzz || 0) + clamp(perf, -2, 4);
+      refreshRank(c);
+      R.campLog = `Elite camp: ran a ${forty} forty and ${perf > 1.5 ? 'dominated the 1-on-1s' : perf > 0 ? 'held your own' : 'struggled against the top guys'}. Now #${R.rank} nationally.`;
+      for (const row of COLLEGES.filter((r) => grade(c) > BAR[r[4]] - 4).sort(rnd).slice(0, perf > 1 ? 2 : 0)) {
+        const x = addSchool(c, row, 45);
+        if (x) R.campLog += ` ${x.name} noticed you.`;
+      }
+    } else {
+      const x = R.schools.find((y) => y.name === d.v);
+      if (x) {
+        x.interest = Math.round(clamp(x.interest + 12 + U.normal(0, 3), 0, 100));
+        x.visited = Math.max(x.visited, 1);
+        if (!x.offered && x.interest >= 70) x.offered = true;
+        R.campLog = `${x.name} camp: the coaches loved your work. Interest ${x.interest}${x.offered ? ', and they offered!' : '.'} Playing time there: ${depthFor(c, x)}.`;
+      }
+    }
     save();
     UI.render();
   };
