@@ -1377,6 +1377,37 @@ body:has(#app.on-home) .m-tabs { display: none !important; }
 .retro.rb-full .rb-top { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
 .retro.rb-full .rb-top .muted { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
 .retro.rb-full .rb-top .btn { flex: none; white-space: nowrap; }
+/* Sideways phone: the field fills the screen, the scoreboard and buttons float over it. */
+@media (orientation: landscape) and (max-height: 560px) {
+  .retro.rb-full { padding: 0 calc(env(safe-area-inset-right) + 0px) 0 calc(env(safe-area-inset-left) + 0px); display: block; }
+  .retro.rb-full .rb-stage { position: absolute; inset: 0; margin: 0; border-radius: 0; border: 0; }
+  .retro.rb-full .rb-top { position: absolute; top: 6px; left: calc(env(safe-area-inset-left) + 8px); right: calc(env(safe-area-inset-right) + 8px); z-index: 5; margin: 0; pointer-events: none; }
+  .retro.rb-full .rb-top .btn { pointer-events: auto; padding: 4px 10px; font-size: 12px; background: rgba(5, 7, 12, .6); }
+  .retro.rb-full .rb-top .muted { display: none; }
+  .retro.rb-full .rb-top { justify-content: space-between; }
+  .retro.rb-full .rb-board { position: absolute; top: 6px; left: 50%; transform: translateX(-50%) scale(.78); transform-origin: top center; width: 440px; max-width: 60vw; z-index: 4; opacity: .95; }
+  .retro.rb-full .rb-pad { position: absolute; left: calc(env(safe-area-inset-left) + 8px); right: calc(env(safe-area-inset-right) + 8px); bottom: calc(env(safe-area-inset-bottom) + 6px); z-index: 5; margin: 0; pointer-events: none; }
+  .retro.rb-full .rb-pad .rb-calls, .retro.rb-full .rb-pad .rb-ctl { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; justify-content: center; }
+  .retro.rb-full .rb-pad .btn { pointer-events: auto; padding: 6px 12px; font-size: 13px; background: rgba(12, 16, 26, .72); }
+  .retro.rb-full .rb-pad .btn.primary { background: var(--gold, #f5b82e); }
+  .retro.rb-full .rb-pad .rb-sit { width: 100%; text-align: center; font-size: 12px; text-shadow: 0 1px 3px #000; pointer-events: none; }
+  .retro.rb-full .rb-pad .rb-ctl { justify-content: space-between; }
+}
+@media (orientation: landscape) and (max-height: 560px) {
+  .retro.rb-full .rb-stage { height: 100% !important; aspect-ratio: auto !important; max-height: none !important; }
+  .home.exs { gap: 8px; padding-top: calc(8px + env(safe-area-inset-top)); padding-left: calc(14px + env(safe-area-inset-left)); padding-right: calc(14px + env(safe-area-inset-right)); }
+  .home.exs .exs-head h1 { font-size: 30px; }
+  .home.exs .ex-cards { gap: 10px; }
+  .home.exs .ex-card { padding: 8px 10px; }
+  .home.exs .ex-logo .badge, .home.exs .ex-logo .badge.lg { width: 60px; height: 60px; }
+  .home.exs .ex-name { font-size: 24px; }
+  .home.exs .ex-rat b { font-size: 18px; }
+  .home.exs .ex-how { display: none; }
+  .home.exs .ex-seg { display: inline-flex; margin: 0 4px; }
+  .home.exs .ex-play { position: static; padding: 8px; font-size: 30px; margin-top: 0; }
+  .home.exs .ex-seg { margin: 0 auto; }
+  .home.exs .ex-seg button { padding: 6px 16px; }
+}
 
 </style>
 <meta name="theme-color" content="#0b111b">
@@ -34380,6 +34411,25 @@ void main(){
       this.mode = 'idle';
       this.log = [];
       this.stats = { cmp: 0, att: 0, yds: 0, td: 0, int: 0 };
+      // Two players on one phone: whoever has the ball plays offense.
+      this.two = !!rec.retroTwo;
+      if (this.two) {
+        this.p1 = this.side;
+        this.statsBy = { [this.side]: this.stats, [this.opp]: { cmp: 0, att: 0, yds: 0, td: 0, int: 0 } };
+      }
+    }
+    who(side) {
+      return side === this.p1 ? 'PLAYER 1' : 'PLAYER 2';
+    }
+    // Hands the controls to the team with the ball.
+    takeOver(side) {
+      if (!this.two || side === this.side || (side !== 'home' && side !== 'away')) return false;
+      this.side = side;
+      this.opp = side === 'home' ? 'away' : 'home';
+      this.dir = side === 'home' ? 1 : -1;
+      this.stats = this.statsBy[side];
+      this.flash(`${this.who(side)} · ${this.team(side).abbr} BALL`);
+      return true;
     }
     get g() {
       return this.game;
@@ -34434,7 +34484,16 @@ void main(){
       };
       document.addEventListener('fullscreenchange', this.onFs);
       document.addEventListener('webkitfullscreenchange', this.onFs);
-      this.onResize = () => this.field && this.field.resize();
+      // Turning a phone sideways puts the game in full screen on its own.
+      this.onResize = () => {
+        const host = document.querySelector('.retro');
+        const sideways = window.innerWidth > window.innerHeight && window.innerHeight <= 560 && (navigator.maxTouchPoints > 0 || 'ontouchstart' in window);
+        if (host && sideways && !host.classList.contains('rb-full')) this.fullscreen();
+        setTimeout(() => this.field && this.field.resize(), 80);
+        if (this.field) this.field.resize();
+      };
+      window.addEventListener('orientationchange', this.onResize);
+      setTimeout(() => this.alive && this.onResize(), 0);
       window.addEventListener('resize', this.onResize);
       this.onKey = (e) => {
         if (!this.alive) return;
@@ -34466,6 +34525,7 @@ void main(){
       window.removeEventListener('keyup', this.onKey);
       clearTimeout(this.feedT);
       window.removeEventListener('resize', this.onResize);
+      window.removeEventListener('orientationchange', this.onResize);
       document.body.classList.remove('rb-noscroll');
       document.removeEventListener('fullscreenchange', this.onFs);
       document.removeEventListener('webkitfullscreenchange', this.onFs);
@@ -34494,6 +34554,7 @@ void main(){
       let guard = 0;
       while (this.alive && !g.over && guard++ < 6000) {
         if (this.fast && guard % 60 === 0) await this.wait(0);
+        if (this.two && !this.fast && !this.auto && (g.phase === 'play' || g.phase === 'pat')) this.takeOver(g.offense);
         if (g.phase === 'pat' && g.offense === this.side && !this.fast && !this.auto) return this.patChoice();
         const oppBall = g.offense === this.opp && g.phase === 'play';
         if (this.auto && g.offense !== this.side) this.auto = false;
@@ -34551,7 +34612,7 @@ void main(){
       const canFG = fgDist <= 62;
       const fourth = g.down === 4;
       const late = g.q >= 4 && g.clock < 40 && g.diff(this.side) > 0;
-      this.pad(`<div class="rb-calls"><span class="rb-sit">${esc(g.downText())} · ${esc(g.spot())}</span>
+      this.pad(`<div class="rb-calls"><span class="rb-sit">${this.two ? `<b>${this.who(this.side)}</b> · ` : ''}${esc(g.downText())} · ${esc(g.spot())} · <i>touch field to snap</i></span>
         <button class="btn primary" data-act="retroSnap" data-k="pass">Pass play</button>
         <button class="btn" data-act="retroSnap" data-k="run">Run play</button>
         ${fourth || canFG && g.q >= 2 && g.clock < 30 ? `${canFG ? `<button class="btn" data-act="retroKick">Field goal (${fgDist} yd)</button>` : ''}<button class="btn ghost" data-act="retroPunt">Punt</button>` : ''}
@@ -34844,6 +34905,12 @@ void main(){
       return { x, y };
     }
     pointer(e) {
+      // One press does it all: touching the field snaps the ball and the same drag aims the throw.
+      let snapped = false;
+      if (this.mode === 'presnap') {
+        this.snap('pass');
+        snapped = true;
+      }
       if (this.canThrow()) {
         e.preventDefault();
         const rect = this.cv.getBoundingClientRect();
@@ -34862,8 +34929,8 @@ void main(){
           this.aim = null;
           if (!a || !this.canThrow()) return;
           if (a.moved > 10 && a.tgt) return this.throwTo(a.tgt.x, a.tgt.y);
-          // A plain tap throws to the spot tapped.
-          if (a.moved <= 10 && ev.type === 'pointerup') {
+          // A plain tap throws to the spot tapped (the tap that snapped the ball only snaps it).
+          if (a.moved <= 10 && ev.type === 'pointerup' && !snapped) {
             const q = this.unproject(a.sx, a.sy);
             if (q) this.throwTo(this.dir > 0 ? q.x : 100 - q.x, q.y);
           }
@@ -35467,12 +35534,15 @@ void main(){
       }
       this.board();
       const us = g.score[this.side], them = g.score[this.opp];
-      const res = us > them ? 'VICTORY!' : us < them ? 'DEFEAT' : 'TIE';
+      let res = us > them ? 'VICTORY!' : us < them ? 'DEFEAT' : 'TIE';
+      if (this.two) res = us === them ? 'TIE' : (us > them ? this.who(this.side) : this.who(this.opp)) + ' WINS!';
       this.msg(`${res}<small>${esc(this.team(this.side).abbr)} ${us} – ${them} ${esc(this.team(this.opp).abbr)}</small>`, 'big final');
       if (us > them) snd('cheer', true);
       snd('horn');
       const st = this.stats;
-      this.pad(`<div class="rb-calls"><span class="rb-sit">Your passing: ${st.cmp}/${st.att}, ${st.yds} yds, ${st.int} INT</span><button class="btn primary" data-act="retroQuit">Continue</button></div>`);
+      const line = (x) => `${x.cmp}/${x.att}, ${x.yds} yds, ${x.int} INT`;
+      const sit = this.two ? `P1 ${line(this.statsBy[this.p1])} · P2 ${line(this.statsBy[this.p1 === 'home' ? 'away' : 'home'])}` : `Your passing: ${line(st)}`;
+      this.pad(`<div class="rb-calls"><span class="rb-sit">${sit}</span><button class="btn primary" data-act="retroQuit">Continue</button></div>`);
     }
   }
 
@@ -35511,7 +35581,7 @@ void main(){
     if (!Number.isFinite(mine) || !Number.isFinite(opp)) return;
     if (mine === opp) return toast('Pick two different teams.');
     const atHome = !$('#rxHome') || $('#rxHome').checked;
-    const g = { gid: 'rx' + Date.now(), week: S().week, home: atHome ? mine : opp, away: atHome ? opp : mine, played: false, hs: 0, as: 0, ot: false, playoff: null, exhibition: true, retroSide: atHome ? 'home' : 'away' };
+    const g = { gid: 'rx' + Date.now(), week: S().week, home: atHome ? mine : opp, away: atHome ? opp : mine, played: false, hs: 0, as: 0, ot: false, playoff: null, exhibition: true, retroSide: atHome ? 'home' : 'away', retroTwo: !!($('#rxTwo') && $('#rxTwo').checked) };
     if (UI.live) {
       UI.live.destroy();
       UI.live = null;
@@ -38517,14 +38587,17 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
       <div class="home-bg" aria-hidden="true"><i class="home-lights"></i><i class="home-turf"></i></div>
       <header class="exs-head"><button class="ex-back" data-act="homeBack" aria-label="Back">‹</button><h1>EXHIBITION</h1><button class="ex-dice" data-act="exRandom" aria-label="Random teams">🎲</button></header>
       <div class="ex-cards">
-        ${card('mine', ex.mine, 'YOU')}
+        ${card('mine', ex.mine, ex.two ? 'P1' : 'YOU')}
         <div class="ex-vs"><span>VS</span><button class="ex-swap" data-act="exSwap" aria-label="Swap teams">⇅</button></div>
-        ${card('opp', ex.opp, 'CPU')}
+        ${card('opp', ex.opp, ex.two ? 'P2' : 'CPU')}
+      </div>
+      <div class="ex-seg" role="group" aria-label="Players">
+        <button class="${ex.two ? '' : 'on'}" data-act="exTwo" data-v="0">1 PLAYER</button><button class="${ex.two ? 'on' : ''}" data-act="exTwo" data-v="1">2 PLAYERS</button>
       </div>
       <div class="ex-seg" role="group" aria-label="Where you play">
         <button class="${ex.home ? 'on' : ''}" data-act="exHome" data-v="1">HOME</button><button class="${ex.home ? '' : 'on'}" data-act="exHome" data-v="0">AWAY</button>
       </div>
-      <p class="ex-how">You take every snap on offense: press the field and pull back to aim, let go to throw. Tap a runner's ▲ ▼ to steer. The defense plays itself.</p>
+      <p class="ex-how">${ex.two ? 'Pass the phone: whoever has the ball plays. ' : 'You play offense, the defense plays itself. '}Touch the field to snap, pull back, let go to throw.</p>
       <button class="ex-play" data-act="exPlay">PLAY</button>
     </div>`;
   }
@@ -38600,6 +38673,10 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     while (ex.opp === ex.mine);
     UI.render();
   };
+  A.exTwo = (d) => {
+    (UI.exPick || pickDefault()).two = d.v === '1';
+    UI.render();
+  };
   A.exHome = (d) => {
     (UI.exPick || pickDefault()).home = d.v === '1';
     UI.render();
@@ -38609,7 +38686,7 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
     if (ex.mine === ex.opp) return toast('Pick two different teams.');
     if (!A.retroPlay) return toast('Retro mode is not available.');
     // The retro game reads its teams from the setup form.
-    $('#main').insertAdjacentHTML('beforeend', `<div hidden><input id="rxMine" value="${ex.mine}"><input id="rxOpp" value="${ex.opp}"><input type="checkbox" id="rxHome" ${ex.home ? 'checked' : ''}></div>`);
+    $('#main').insertAdjacentHTML('beforeend', `<div hidden><input id="rxMine" value="${ex.mine}"><input id="rxOpp" value="${ex.opp}"><input type="checkbox" id="rxHome" ${ex.home ? 'checked' : ''}><input type="checkbox" id="rxTwo" ${ex.two ? 'checked' : ''}></div>`);
     $('#app').classList.remove('on-home');
     document.body.classList.remove('on-home');
     A.retroPlay();
