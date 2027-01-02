@@ -1292,6 +1292,92 @@ body.real-look #fieldWrap { position: relative; }
 body.real-look #fieldWrap::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit;
   background: radial-gradient(ellipse at 50% 45%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.32) 100%), linear-gradient(180deg, rgba(255,240,210,0.05), rgba(0,0,0,0) 35%); }
 
+/* ---------- title screen and exhibition setup ---------- */
+#app.on-home .topbar, #app.on-home .nav { display: none; }
+#app.on-home .main { grid-column: 1 / -1; grid-row: 1 / -1; padding: 0; max-width: none; }
+.home { position: fixed; inset: 0; z-index: 40; overflow-y: auto; color: #fff; background: #05080f;
+  display: flex; flex-direction: column; gap: 18px; padding: calc(18px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom));
+  font-family: 'Big Shoulders Display', Inter, system-ui, sans-serif; }
+.home-bg { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none;
+  background: radial-gradient(120% 70% at 50% 0%, #1b2d52 0%, #0a1226 45%, #04060c 100%); }
+.home-lights { position: absolute; inset: -20% -10% auto; height: 80%;
+  background: radial-gradient(closest-side at 18% 40%, rgba(255,240,200,.35), transparent 70%), radial-gradient(closest-side at 82% 40%, rgba(255,240,200,.35), transparent 70%),
+    conic-gradient(from 160deg at 18% 10%, transparent 0 8deg, rgba(255,245,220,.08) 10deg 22deg, transparent 24deg), conic-gradient(from 178deg at 82% 10%, transparent 0 8deg, rgba(255,245,220,.08) 10deg 22deg, transparent 24deg);
+  animation: homeFlicker 6s ease-in-out infinite alternate; }
+.home-turf { position: absolute; left: -50%; right: -50%; bottom: -10%; height: 62%; transform-origin: 50% 100%; transform: perspective(420px) rotateX(58deg);
+  background: repeating-linear-gradient(180deg, rgba(255,255,255,.55) 0 3px, transparent 3px 60px), repeating-linear-gradient(180deg, #1f5a2a 0 60px, #22642e 60px 120px);
+  background-size: 100% 120px; animation: homeTurf 9s linear infinite; mask-image: linear-gradient(to top, #000 30%, transparent 95%); -webkit-mask-image: linear-gradient(to top, #000 30%, transparent 95%); opacity: .75; }
+@keyframes homeTurf { to { background-position: 0 120px, 0 120px; } }
+@keyframes homeFlicker { from { opacity: .85; } to { opacity: 1; } }
+.home-head { display: flex; flex-direction: column; align-items: center; margin-top: 6vh; }
+.home-logo { font-size: clamp(3rem, 15vw, 6.5rem); font-weight: 900; font-style: italic; letter-spacing: .01em; line-height: .9; text-shadow: 0 6px 30px rgba(0,0,0,.6); }
+.home-logo b { color: #f5b82e; margin-left: .18em; }
+.home-year { margin-top: 6px; font-size: .95rem; font-weight: 700; letter-spacing: .35em; color: #9fb3d9; }
+.home-tiles { display: grid; gap: 14px; width: 100%; max-width: 820px; margin: auto auto 0; grid-template-columns: 1fr; }
+@media (min-width: 700px) { .home-tiles { grid-template-columns: 1fr 1fr; } }
+.home-tile { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; cursor: pointer;
+  min-height: 190px; padding: 16px 18px 18px; border: 0; border-radius: 14px; color: #fff; font-family: inherit;
+  background: linear-gradient(115deg, color-mix(in srgb, var(--c1) 92%, #000) 0 55%, color-mix(in srgb, var(--c2) 70%, var(--c1)) 55% 62%, color-mix(in srgb, var(--c1) 70%, #000) 62%);
+  box-shadow: 0 10px 30px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.12); transition: transform .12s ease, box-shadow .12s ease; -webkit-tap-highlight-color: transparent; }
+.home-tile::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255,255,255,.12), transparent 40%, rgba(0,0,0,.45)); pointer-events: none; }
+.home-tile:active { transform: scale(.97); }
+.home-tile:hover { box-shadow: 0 14px 40px rgba(0,0,0,.55), inset 0 0 0 2px #f5b82e; }
+.ht-tag { position: relative; z-index: 1; font-size: .8rem; font-weight: 800; letter-spacing: .2em; padding: 3px 9px; border-radius: 4px; background: #f5b82e; color: #111; }
+.ht-art { position: absolute; right: 12px; top: 12px; z-index: 0; display: flex; align-items: center; gap: 8px; opacity: .95; }
+.ht-logo .badge.lg, .ht-logo .badge { width: 74px; height: 74px; font-size: 1.1rem; }
+.ht-logo.big .badge { width: 110px; height: 110px; }
+.ht-logo img, .ht-logo svg { width: 100%; height: 100%; }
+.ht-vs { font-weight: 900; font-style: italic; font-size: 1.3rem; color: rgba(255,255,255,.8); }
+.ht-icon { font-size: 4.5rem; filter: drop-shadow(0 6px 12px rgba(0,0,0,.5)); }
+.ht-title { position: relative; z-index: 1; margin-top: auto; font-size: clamp(2.4rem, 11vw, 3.2rem); font-weight: 900; font-style: italic; line-height: .9; text-shadow: 0 3px 14px rgba(0,0,0,.5); }
+.ht-sub { position: relative; z-index: 1; font-family: Inter, system-ui, sans-serif; font-size: .86rem; color: rgba(255,255,255,.88); max-width: 34ch; }
+.home-foot { display: flex; justify-content: center; gap: 18px; min-height: 24px; }
+.home-link { background: none; border: 0; color: #9fb3d9; font: 700 .95rem/1 'Big Shoulders Display', Inter, sans-serif; letter-spacing: .15em; text-transform: uppercase; cursor: pointer; padding: 6px; }
+.exs { gap: 14px; }
+.exs-head { display: flex; align-items: center; gap: 12px; }
+.exs-head h1 { flex: 1; font-size: 2rem; font-weight: 900; font-style: italic; letter-spacing: .02em; }
+.ex-back, .ex-dice, .ex-swap { width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08); color: #fff; font-size: 1.6rem; line-height: 1; cursor: pointer; }
+.ex-dice { font-size: 1.2rem; }
+.ex-cards { display: grid; grid-template-columns: 1fr; gap: 8px; width: 100%; max-width: 820px; margin: 0 auto; }
+@media (min-width: 700px) { .ex-cards { grid-template-columns: 1fr auto 1fr; align-items: center; } }
+.ex-card { position: relative; padding: 12px 14px 14px; border-radius: 14px; text-align: center; touch-action: pan-y;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--c1) 90%, #000), color-mix(in srgb, var(--c1) 55%, #000)); box-shadow: 0 10px 26px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,255,255,.12); }
+.ex-lbl { position: absolute; left: 12px; top: 10px; font-weight: 800; letter-spacing: .2em; font-size: .8rem; padding: 2px 8px; border-radius: 4px; background: var(--c2); color: var(--c1); }
+.ex-row { display: flex; align-items: center; justify-content: center; gap: 10px; }
+.ex-arrow { width: 48px; height: 64px; border: 0; border-radius: 10px; background: rgba(0,0,0,.25); color: #fff; font-size: 2.4rem; line-height: 1; cursor: pointer; }
+.ex-logo .badge, .ex-logo .badge.lg { width: 96px; height: 96px; font-size: 1.4rem; }
+.ex-logo img, .ex-logo svg { width: 100%; height: 100%; }
+.ex-name { font-size: 1.9rem; font-weight: 900; font-style: italic; line-height: 1; text-transform: uppercase; }
+.ex-name small { display: block; font-size: .9rem; font-weight: 700; letter-spacing: .2em; opacity: .85; font-style: normal; }
+.ex-rat { display: flex; justify-content: center; gap: 16px; margin-top: 8px; font-family: Inter, sans-serif; font-size: .72rem; letter-spacing: .12em; opacity: .9; }
+.ex-rat b { display: block; font: 800 1.35rem/1 'Big Shoulders Display', sans-serif; letter-spacing: 0; }
+.ex-vs { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 1.6rem; font-weight: 900; font-style: italic; }
+.ex-seg { display: flex; align-self: center; border-radius: 999px; padding: 3px; background: rgba(255,255,255,.1); }
+.ex-seg button { border: 0; background: none; color: #cfd9ee; font: 800 1rem/1 'Big Shoulders Display', sans-serif; letter-spacing: .15em; padding: 10px 22px; border-radius: 999px; cursor: pointer; }
+.ex-seg button.on { background: #fff; color: #0b111b; }
+.ex-how { margin: 0 auto; max-width: 52ch; text-align: center; font-family: Inter, sans-serif; font-size: .82rem; color: #9fb3d9; }
+.ex-play { align-self: center; width: min(100%, 420px); margin-top: auto; padding: 16px; border: 0; border-radius: 14px; cursor: pointer;
+  background: linear-gradient(180deg, #ffd15a, #f0a81c); color: #111; font: 900 italic 2rem/1 'Big Shoulders Display', sans-serif; letter-spacing: .12em; box-shadow: 0 10px 30px rgba(240,168,28,.35); }
+.ex-play:active { transform: scale(.97); }
+@media (max-width: 699px) {
+  .exs { gap: 10px; padding-bottom: 0; }
+  .ex-card { padding: 8px 12px 10px; }
+  .ex-logo .badge, .ex-logo .badge.lg { width: 70px; height: 70px; }
+  .ex-arrow { height: 52px; }
+  .ex-name { font-size: 1.6rem; }
+  .ex-rat { margin-top: 4px; }
+  .ex-rat b { font-size: 1.15rem; }
+  .ex-vs { font-size: 1.3rem; }
+  .ex-swap { width: 38px; height: 38px; font-size: 1.3rem; }
+  .ex-how { font-size: .76rem; }
+  .ex-play { position: sticky; bottom: 0; margin-bottom: calc(12px + env(safe-area-inset-bottom)); }
+}
+body:has(#app.on-home) .m-tabs { display: none !important; }
+#app.on-home ~ .m-tabs, .on-home .m-tabs { display: none !important; }
+.retro.rb-full .rb-top { display: flex; flex-wrap: nowrap; align-items: center; gap: 8px; }
+.retro.rb-full .rb-top .muted { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.retro.rb-full .rb-top .btn { flex: none; white-space: nowrap; }
+
 </style>
 <meta name="theme-color" content="#0b111b">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -26273,6 +26359,7 @@ void main(){
     UI.preview = true;
     const s = S();
     let html = `<section class="stack" style="max-width:1100px">
+      <div class="row"><button class="btn ghost sm" data-act="goHome">‹ Main menu</button></div>
       <h1>Pick your franchise</h1>
       <p class="muted" style="max-width:62ch;margin:0">Pick any of the 32 NFL teams and take over as general manager. Build the roster through the draft, free agency and trades, set the depth chart, watch every game, and keep the owner happy. Team ratings are shown so you can choose a contender or a rebuild.</p>`;
     html += hook('newLeagueSetup');
@@ -38332,6 +38419,250 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
 .photo-face>:not(img){width:100%;height:100%}`;
   document.head.appendChild(css);
 })(window.GM = window.GM || {});
+
+</script><script>
+/* Gridiron GM — the title screen the game opens on, built for phones first: Exhibition (a
+ * quick game you play yourself with Retro Bowl style controls) and Franchise (the GM career).
+ * Exhibition has its own setup screen: swipe through the teams for you and the CPU, pick home
+ * or away, and kick off.
+ */
+(function (GM) {
+  const UI = GM.UI, L = GM.L;
+  const { $, S, esc, badge, toast } = UI.h;
+  const X = UI.ext;
+  X.actions = X.actions || {};
+  const A = X.actions;
+
+  const hadSave = () => !!S() && !UI.preview && S().userTid != null;
+  const ensureLeague = () => {
+    if (!S()) {
+      L.newLeague(0, UI.newOpts || {});
+      UI.preview = true;
+    }
+  };
+  const teams = () => S().teams.slice().sort((a, b) => (a.region + a.name).localeCompare(b.region + b.name));
+  const rate = (t) => {
+    try {
+      const r = L.teamRatings(t.tid), D = GM.P.disp;
+      return { ovr: D(r.ovr), off: D(r.off), def: D(r.def) };
+    } catch (e) {
+      return { ovr: '–', off: '–', def: '–' };
+    }
+  };
+  const stripes = (t) => `--c1:${t.c1 || '#223'};--c2:${t.c2 || '#fff'}`;
+
+  /* ---------- the title screen ---------- */
+  function homeHTML() {
+    ensureLeague();
+    const s = S();
+    const me = hadSave() ? s.teams.find((t) => t.tid === s.userTid) : null;
+    const ts = teams();
+    const ex = UI.exPick && UI.exPick.saved === hadSave() ? UI.exPick : pickDefault();
+    const a = ts.find((t) => t.tid === ex.mine) || ts[0], b = ts.find((t) => t.tid === ex.opp) || ts[1];
+    const phase = me ? (s.phase === 'regular' ? `Week ${s.week + 1}` : s.phase === 'playoffs' ? 'Playoffs' : 'Offseason') : '';
+    return `<div class="home" role="main">
+      <div class="home-bg" aria-hidden="true"><i class="home-lights"></i><i class="home-turf"></i></div>
+      <header class="home-head">
+        <div class="home-logo">GRIDIRON<b>GM</b></div>
+        <div class="home-year">${esc(String(s.season || 2026))} SEASON</div>
+      </header>
+      <div class="home-tiles">
+        <button class="home-tile ex" data-act="homeExhibition" style="${stripes(a)}">
+          <span class="ht-tag">PLAY NOW</span>
+          <span class="ht-art"><span class="ht-logo">${badge(a, true)}</span><span class="ht-vs">VS</span><span class="ht-logo">${badge(b, true)}</span></span>
+          <span class="ht-title">EXHIBITION</span>
+          <span class="ht-sub">Pick two teams and play it yourself. Swipe back to throw, steer your runner.</span>
+        </button>
+        <button class="home-tile fr" data-act="homeFranchise" style="${me ? stripes(me) : '--c1:#1d2b44;--c2:#d8b04a'}">
+          <span class="ht-tag">${me ? 'CONTINUE' : 'NEW'}</span>
+          <span class="ht-art">${me ? `<span class="ht-logo big">${badge(me, true)}</span>` : '<span class="ht-icon">🏈</span>'}</span>
+          <span class="ht-title">FRANCHISE</span>
+          <span class="ht-sub">${me ? `${esc(me.region + ' ' + me.name)} · ${esc(String(s.season))} · ${esc(phase)}` : 'Take over an NFL team as GM: draft, trades, free agency, every game.'}</span>
+        </button>
+      </div>
+      <footer class="home-foot">
+        ${me ? '<button class="home-link" data-act="homeNewFranchise">New franchise</button><button class="home-link" data-act="homeSettings">Settings</button>' : ''}
+      </footer>
+    </div>`;
+  }
+  function pickDefault() {
+    const ts = teams();
+    const s = S();
+    const mine = hadSave() ? s.userTid : ts[Math.floor(Math.random() * ts.length)].tid;
+    let opp = mine;
+    while (opp === mine) opp = ts[Math.floor(Math.random() * ts.length)].tid;
+    UI.exPick = { mine, opp, home: true, saved: hadSave() };
+    return UI.exPick;
+  }
+
+  /* ---------- exhibition setup ---------- */
+  function exHTML() {
+    ensureLeague();
+    const ts = teams();
+    const ex = UI.exPick || pickDefault();
+    const card = (who, tid, label) => {
+      const t = ts.find((x) => x.tid === tid) || ts[0], r = rate(t);
+      return `<div class="ex-card" data-who="${who}" style="${stripes(t)}">
+        <div class="ex-lbl">${label}</div>
+        <div class="ex-row">
+          <button class="ex-arrow" data-act="exStep" data-who="${who}" data-d="-1" aria-label="Previous team">‹</button>
+          <div class="ex-logo">${badge(t, true)}</div>
+          <button class="ex-arrow" data-act="exStep" data-who="${who}" data-d="1" aria-label="Next team">›</button>
+        </div>
+        <div class="ex-name"><small>${esc(t.region)}</small>${esc(t.name)}</div>
+        <div class="ex-rat"><span><b>${r.ovr}</b>OVR</span><span><b>${r.off}</b>OFF</span><span><b>${r.def}</b>DEF</span></div>
+      </div>`;
+    };
+    return `<div class="home exs" role="main">
+      <div class="home-bg" aria-hidden="true"><i class="home-lights"></i><i class="home-turf"></i></div>
+      <header class="exs-head"><button class="ex-back" data-act="homeBack" aria-label="Back">‹</button><h1>EXHIBITION</h1><button class="ex-dice" data-act="exRandom" aria-label="Random teams">🎲</button></header>
+      <div class="ex-cards">
+        ${card('mine', ex.mine, 'YOU')}
+        <div class="ex-vs"><span>VS</span><button class="ex-swap" data-act="exSwap" aria-label="Swap teams">⇅</button></div>
+        ${card('opp', ex.opp, 'CPU')}
+      </div>
+      <div class="ex-seg" role="group" aria-label="Where you play">
+        <button class="${ex.home ? 'on' : ''}" data-act="exHome" data-v="1">HOME</button><button class="${ex.home ? '' : 'on'}" data-act="exHome" data-v="0">AWAY</button>
+      </div>
+      <p class="ex-how">You take every snap on offense: press the field and pull back to aim, let go to throw. Tap a runner's ▲ ▼ to steer. The defense plays itself.</p>
+      <button class="ex-play" data-act="exPlay">PLAY</button>
+    </div>`;
+  }
+
+  /* ---------- wiring ---------- */
+  const render0 = UI.render;
+  let first = true;
+  UI.render = () => {
+    if (first) {
+      first = false;
+      UI.view = 'home';
+    }
+    const app = $('#app');
+    const homeish = UI.view === 'home' || UI.view === 'exsetup';
+    app.classList.toggle('on-home', homeish);
+    document.body.classList.toggle('on-home', homeish);
+    if (homeish) {
+      if (UI.live) {
+        UI.live.destroy();
+        UI.live = null;
+      }
+      $('#main').innerHTML = UI.view === 'home' ? homeHTML() : exHTML();
+      window.scrollTo(0, 0);
+      return;
+    }
+    // The menu always starts with a way back to the title screen.
+    const N = UI.NAV;
+    if (N && N[0] && N[0][1] && !(N[0][1][0] && N[0][1][0][0] === 'home')) N[0][1].unshift(['home', 'Main Menu']);
+    render0();
+  };
+
+  A.homeExhibition = () => UI.go('exsetup');
+  A.homeBack = () => UI.go('home');
+  A.homeFranchise = () => {
+    if (hadSave()) UI.go('dashboard');
+    else {
+      UI.preview = true;
+      UI.go('dashboard');
+    }
+  };
+  A.homeSettings = () => UI.go('settings');
+  A.homeNewFranchise = () => {
+    if (!confirm('Start a new franchise? Your current one will be replaced.')) return;
+    L.setState(null);
+    L.newLeague(0, UI.newOpts || {});
+    UI.preview = true;
+    UI.exPick = null;
+    UI.go('dashboard');
+  };
+  A.goHome = () => {
+    if (UI.retro) return;
+    UI.go('home');
+  };
+  A.exStep = (d) => {
+    const ts = teams(), ex = UI.exPick || pickDefault();
+    const other = d.who === 'mine' ? ex.opp : ex.mine;
+    let i = ts.findIndex((t) => t.tid === ex[d.who]);
+    do i = (i + +d.d + ts.length) % ts.length;
+    while (ts[i].tid === other);
+    ex[d.who] = ts[i].tid;
+    UI.render();
+  };
+  A.exSwap = () => {
+    const ex = UI.exPick || pickDefault();
+    [ex.mine, ex.opp] = [ex.opp, ex.mine];
+    UI.render();
+  };
+  A.exRandom = () => {
+    // With a franchise going you keep your team and get a random opponent; otherwise both change.
+    const ex = UI.exPick || pickDefault(), ts = teams();
+    if (!hadSave()) ex.mine = ts[Math.floor(Math.random() * ts.length)].tid;
+    do ex.opp = ts[Math.floor(Math.random() * ts.length)].tid;
+    while (ex.opp === ex.mine);
+    UI.render();
+  };
+  A.exHome = (d) => {
+    (UI.exPick || pickDefault()).home = d.v === '1';
+    UI.render();
+  };
+  A.exPlay = () => {
+    const ex = UI.exPick || pickDefault();
+    if (ex.mine === ex.opp) return toast('Pick two different teams.');
+    if (!A.retroPlay) return toast('Retro mode is not available.');
+    // The retro game reads its teams from the setup form.
+    $('#main').insertAdjacentHTML('beforeend', `<div hidden><input id="rxMine" value="${ex.mine}"><input id="rxOpp" value="${ex.opp}"><input type="checkbox" id="rxHome" ${ex.home ? 'checked' : ''}></div>`);
+    $('#app').classList.remove('on-home');
+    document.body.classList.remove('on-home');
+    A.retroPlay();
+    const r = UI.retro;
+    if (!r) return;
+    r.rec.fromHome = true;
+    const q = document.querySelector('[data-act="retroQuit"]');
+    if (q) q.textContent = '‹ Menu';
+    // On a phone it takes over the whole screen, like a real game.
+    if (window.matchMedia && window.matchMedia('(max-width: 860px)').matches && r.fullscreen) {
+      try {
+        r.fullscreen();
+      } catch (e) {}
+    }
+  };
+  const quit0 = A.retroQuit;
+  A.retroQuit = (...x) => {
+    const r = UI.retro;
+    const home = r && r.rec && r.rec.fromHome;
+    if (home && !r.done && !confirm('Leave this exhibition? It ends here and nothing is saved.')) return;
+    if (home && !r.done) r.done = true;
+    if (home) {
+      try {
+        r.alive = false;
+        r.destroy();
+      } catch (e) {}
+      UI.retro = null;
+      if (document.fullscreenElement && document.exitFullscreen) document.exitFullscreen().catch(() => {});
+      UI.go('home');
+      return;
+    }
+    return quit0 && quit0(...x);
+  };
+
+  // Swipe a team card left or right to change teams.
+  let sx = null, sw = null;
+  document.addEventListener('touchstart', (e) => {
+    const c = e.target.closest && e.target.closest('.ex-card');
+    sw = c ? c.dataset.who : null;
+    sx = sw ? e.touches[0].clientX : null;
+  }, { passive: true });
+  document.addEventListener('touchend', (e) => {
+    if (sx == null || !sw) return;
+    const dx = e.changedTouches[0].clientX - sx;
+    if (Math.abs(dx) > 40) A.exStep({ who: sw, d: dx < 0 ? '1' : '-1' });
+    sx = sw = null;
+  }, { passive: true });
+
+  // The brand in the top bar goes back to the title screen.
+  document.addEventListener('click', (e) => {
+    if (e.target.closest && e.target.closest('.topbar .brand') && !UI.retro && UI.view !== 'live') UI.go('home');
+  });
+})(window.GM);
 
 </script>
 </body>
