@@ -24679,7 +24679,7 @@ void main(){
       ctx.restore();
     }
   }
-  GM.Field3D = { want3D, R3 };
+  GM.Field3D = { want3D, R3, Rig, kitFor: R3.prototype.kitFor };
 })(window.GM);
 
 </script>
@@ -25930,7 +25930,7 @@ void main(){
       <section class="panel"><div class="tbl-wrap"><table><thead><tr>
         ${th('roster', 'name', 'Name', st)}${th('roster', 'pos', 'Pos', st)}${th('roster', 'age', 'Age', st, 1)}${th('roster', 'ovr', 'Ovr', st, 1)}${th('roster', 'pot', 'Pot', st, 1)}
         ${th('roster', 'amt', 'Salary', st, 1)}${th('roster', 'exp', 'Thru', st, 1)}${th('roster', 'gp', 'GP', st, 1)}<th>Season</th><th></th></tr></thead><tbody>
-        ${rows.map((p) => `<tr><td>${UI.headshot ? UI.headshot(p, 30) : ''}<span class="num muted small">#${p.number}</span> ${pLink(p)}${traitTags(p)}</td><td>${p.pos}</td><td class="n">${p.age}</td><td class="n">${ovr(p.ovr)}</td><td class="n">${ovr(p.pot)}</td>
+        ${rows.map((p) => `<tr><td><div class="pcell">${UI.model3D ? UI.model3D(p, 48) : ''}<div>${UI.headshot ? UI.headshot(p, 26) : ''}<span class="num muted small">#${p.number}</span> ${pLink(p)}${traitTags(p)}</div></div></td><td>${p.pos}</td><td class="n">${p.age}</td><td class="n">${ovr(p.ovr)}</td><td class="n">${ovr(p.pot)}</td>
           <td class="n">${U.money(p.contract.amt)}</td><td class="n">${p.contract.exp}</td><td class="n">${(p.stats && p.stats.gp) || 0}</td><td class="muted">${keyStat(p)}</td><td>${injTag(p)}${!mine ? ` <button class="btn sm" data-act="tradeFor" data-pid="${p.pid}">Trade for</button>` : ''}</td></tr>`).join('')}
       </tbody></table></div></section>`;
   }
@@ -37841,6 +37841,142 @@ GM.NFL_WEEK = {"asOf":"2027-01-01","season":2026,"week":17,"sched":[[1,"SEA","NE
 .photo-face{position:relative;display:inline-block;flex:none;vertical-align:middle}
 .photo-face>img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover;object-position:50% 18%;background:#1b2230;border:1px solid var(--line,#333)}
 .photo-face>:not(img){width:100%;height:100%}`;
+  document.head.appendChild(css);
+})(window.GM = window.GM || {});
+
+</script><script>
+/* Gridiron GM — the game's own 3D model of each player, as a portrait in the roster beside his
+ * photo: the same body, face, skin, hair and beard he has in the live game, in his team's
+ * jersey with his helmet off. Rendered one at a time off screen and kept for the session. */
+(function (GM) {
+  const UI = GM.UI, L = GM.L;
+  const SZ = 192;
+  const done = new Map(), queue = [];
+  let st = null, busy = false;
+
+  function studio() {
+    if (st) return st;
+    const THREE = window.THREE;
+    if (!THREE || !GM.Field3D || !GM.Field3D.Rig || !GM.humanize) return null;
+    const cv = document.createElement('canvas');
+    cv.width = cv.height = SZ;
+    let R;
+    try {
+      R = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true, preserveDrawingBuffer: true });
+    } catch (e) {
+      return (st = false);
+    }
+    R.setPixelRatio(1);
+    R.setSize(SZ, SZ, false);
+    R.outputEncoding = THREE.sRGBEncoding;
+    R.toneMapping = THREE.ACESFilmicToneMapping;
+    R.toneMappingExposure = 0.9;
+    const sc = new THREE.Scene();
+    // soft studio light, like a media-day photo: a key, a fill and a rim
+    const env = new THREE.Scene();
+    env.add(new THREE.Mesh(new THREE.SphereGeometry(50, 16, 8), new THREE.MeshBasicMaterial({ color: '#8a96a8', side: THREE.BackSide })));
+    const box = new THREE.Mesh(new THREE.PlaneGeometry(30, 20), new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide }));
+    box.position.set(20, 15, 30);
+    box.lookAt(0, 0, 0);
+    env.add(box);
+    const pm = new THREE.PMREMGenerator(R);
+    sc.environment = pm.fromScene(env, 0.04).texture;
+    pm.dispose();
+    const key = new THREE.DirectionalLight('#fff3e4', 1.35);
+    key.position.set(2.5, 4, 5);
+    sc.add(key);
+    const fill = new THREE.DirectionalLight('#dfe8ff', 0.6);
+    fill.position.set(-4, 2, 3);
+    sc.add(fill);
+    const rim = new THREE.DirectionalLight('#ffffff', 1.1);
+    rim.position.set(-2, 3, -4);
+    sc.add(rim);
+    sc.add(new THREE.HemisphereLight('#cfd8e6', '#2d2f33', 0.5));
+    const cam = new THREE.PerspectiveCamera(24, 1, 0.05, 20);
+    const rig = new GM.Field3D.Rig(false);
+    sc.add(rig.root);
+    return (st = { R, sc, cam, rig, cv });
+  }
+
+  // his kit exactly as the live game dresses him, at home in his team's colors
+  function lookOf(p) {
+    const s = L.state();
+    const t = s.teams[p.tid] || s.teams[s.userTid];
+    const kit = GM.F.kit && t.uni !== undefined ? GM.F.kit(t, 'home') : { jersey: t.c1, trim: t.c2, number: t.c2 };
+    const f = { kits: { home: kit, away: kit }, teams: { home: t, away: t }, num: () => p.number, lineupFor: () => ({ [p.pos]: [p] }) };
+    const o = GM.Field3D.kitFor.call({ f }, { kind: 'p' }, { side: 'home', pos: p.pos, i: 0 }, 0);
+    return { ...o, key: o.key + '|m3d', eyeBlack: false, visor: false, towel: false };
+  }
+
+  function shoot(p, cb) {
+    const S = studio();
+    if (!S) return cb(null);
+    const { R, sc, cam, rig } = S;
+    const o = lookOf(p);
+    rig.dress(o);
+    rig.pose({ thigh: [0.05, -0.05], knee: [0.1, 0.1], lean: 0.02, arm: [[0.1, 0.3, 0.1], [-0.1, 0.3, 0.1]], look: 0, yaw: 0 });
+    const hum = rig.hum;
+    const hb = hum && hum.B.Head;
+    const hid = [];
+    if (hb) for (const c of hb.children) if (!c.isBone && c.visible) { hid.push(c); c.visible = false; }
+    if (rig.helmet && rig.helmet.visible) { hid.push(rig.helmet); rig.helmet.visible = false; }
+    const render = () => {
+      rig.pose({ thigh: [0.05, -0.05], knee: [0.1, 0.1], lean: 0.02, arm: [[0.1, 0.3, 0.1], [-0.1, 0.3, 0.1]], look: 0, yaw: 0 });
+      rig.root.updateMatrixWorld(true);
+      const hp = new window.THREE.Vector3();
+      (hb || rig.head).getWorldPosition(hp);
+      cam.position.set(0.26, hp.y + 0.14, 1.0);
+      cam.lookAt(0, hp.y + 0.03, 0);
+      R.render(sc, cam);
+      const url = S.cv.toDataURL('image/webp', 0.85);
+      for (const c of hid) c.visible = true;
+      cb(url);
+    };
+    // wait for his photo face to load (or give up on it after a moment)
+    if (o.photo && GM.photoTex) {
+      let fired = false;
+      const go = () => { if (!fired) { fired = true; setTimeout(render, 0); } };
+      GM.photoTex(o.photo, go);
+      setTimeout(go, 2500);
+    } else render();
+  }
+
+  function pump() {
+    if (busy || !queue.length) return;
+    busy = true;
+    const pid = queue.shift();
+    const p = L.state().players ? findP(pid) : null;
+    if (!p || done.has(pid)) { busy = false; return pump(); }
+    try {
+      shoot(p, (url) => {
+        done.set(pid, url);
+        if (url) document.querySelectorAll(`img.m3d[data-pid="${pid}"]`).forEach((im) => { im.src = url; im.classList.add('on'); });
+        busy = false;
+        setTimeout(pump, 16);
+      });
+    } catch (e) {
+      done.set(pid, null);
+      busy = false;
+      setTimeout(pump, 16);
+    }
+  }
+  function findP(pid) {
+    const ps = L.state().players;
+    if (Array.isArray(ps)) return ps.find((x) => x && x.pid === pid) || null;
+    return ps[pid] || null;
+  }
+
+  // A portrait of his 3D model; filled in as soon as it's been rendered.
+  UI.model3D = (p, size = 44) => {
+    if (!p || p.pid == null || st === false || !window.THREE) return '';
+    const url = done.get(p.pid);
+    if (url === null) return '';
+    if (!url && !queue.includes(p.pid)) { queue.push(p.pid); setTimeout(pump, 30); }
+    return `<img class="m3d${url ? ' on' : ''}" data-pid="${p.pid}" alt="" width="${size}" height="${size}" style="width:${size}px;height:${size}px"${url ? ` src="${url}"` : ''}>`;
+  };
+  const css = document.createElement('style');
+  css.textContent = `.m3d{border-radius:8px;object-fit:cover;vertical-align:middle;margin-right:6px;background:linear-gradient(#3a4250,#1d222b);border:1px solid var(--line,#333);opacity:.35}.m3d.on{opacity:1}
+.pcell{display:flex;align-items:center;gap:2px}.pcell .m3d{flex:none}`;
   document.head.appendChild(css);
 })(window.GM = window.GM || {});
 
