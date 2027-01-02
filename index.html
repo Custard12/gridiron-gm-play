@@ -23818,7 +23818,7 @@ void main(){
       }
       // After the whistle: hands on hips, hands on knees, a clap, a point, the playmaker celebrating.
       const over = this.f.t >= 0.985 && this.f.start != null && !ref && !bench && !e.coach && fall < 0.3 && !(M && M.active && M.fall > 0.02) && !(s && (s.custom || s.pregame));
-      let after = null;
+      let after = null, cRt = null;
       if (over) {
         const r0 = s.r || {};
         const star = a.side !== r0.side ? (r0.sacker != null || r0.interceptor != null) && (s.tackle && s.tackle.tackler === a) : false;
@@ -23847,8 +23847,28 @@ void main(){
         }
         // Breathing hard.
         lean += Math.sin(now / 520 + (a.i || 0)) * 0.03;
+        // Touchdowns, sacks and picks: the scorer's own routine, teammates running over to join
+        // him, the defense hanging their heads.
+        const cp = this.celebPlan(s);
+        const sd = ((a.i || 0) * 7 + (a.pos || '').length * 5 + (a.side === 'home' ? 3 : 0) + Math.floor((s.r && s.r.clock) || 0)) % 97;
+        if (cp && a === cp.who) cRt = this.routine(cp.kind, pt, cp);
+        else if (star) cRt = this.routine(['flex', 'wings', 'dance', 'leap', 'flex'][sd % 5], pt, null);
+        else if (cp && cp.mates.includes(a)) cRt = this.routine('group', pt - cp.arrive[cp.mates.indexOf(a)], cp, cp.mates.indexOf(a));
+        else if (r0.td && a.side !== r0.side && fall < 0.05) cRt = this.routine(['head', 'hips', 'knees', 'head'][sd % 4], pt, null);
       }
-      if (celebrate) {
+      if (cRt && cRt.arm) {
+        arm[0] = cRt.arm[0] || arm[0];
+        arm[1] = cRt.arm[1] || arm[1];
+      }
+      if (cRt) {
+        if (cRt.th) for (let i = 0; i < 2; i++) {
+          if (cRt.th[i] != null) thigh[i] = cRt.th[i];
+          if (cRt.kn[i] != null) knee[i] = cRt.kn[i];
+        }
+        if (cRt.lean != null) lean = cRt.lean;
+        if (cRt.nod != null) chin += cRt.nod;
+      }
+      if (celebrate && !cRt) {
         arm[0] = [2.9 + Math.sin(now / 150) * 0.15, 0.2, 0.35];
         arm[1] = [2.9 + Math.sin(now / 150 + 2) * 0.15, 0.2, 0.35];
       }
@@ -23940,13 +23960,14 @@ void main(){
         };
       }
       // A spin move: all the way around in a blink.
-      let yawOut = yaw + (M ? M.yawAdd : 0);
+      let yawOut = yaw + (M ? M.yawAdd : 0) + (cRt && cRt.yaw ? cRt.yaw : 0);
       if (a.spins && !ref && !bench) for (const sp of a.spins) if (t > sp && t < sp + 0.08) yawOut += smooth((t - sp) / 0.08) * Math.PI * 2 * ((a.i || 0) % 2 ? 1 : -1);
       // Jukes and hard cuts: lean into the sideways push, plant foot out wide.
       const lat = st.lat || 0;
       let roll = fall > 0.05 ? 0 : clamp(-lat * (juking ? 0.075 : 0.035), -0.42, 0.42);
       // Weight rocks over the planted foot with every step.
       if (running && fall === 0) roll += Math.sin(ph) * sty.sway * (0.6 + 0.4 * stride);
+      if (cRt && cRt.roll) roll += cRt.roll;
       if (juking) spread = Math.max(spread, Math.min(0.28, Math.abs(lat) * 0.04));
       let nod = anthem ? -0.12 : after === 'hips' ? -0.08 : 0;
       // Eyes stay level on the run: the head tips back against the forward lean.
@@ -23964,11 +23985,140 @@ void main(){
       }
       // Sinking the hips to cut: the sharper the turn, the lower he gets.
       const sink = running && fall === 0 ? -Math.min(0.1, Math.abs(st.turn || 0) * 0.025) * stride : 0;
-      const P = { bank, nod, thigh, knee, toe, hipH, spread, lean, arm, look, roll, tor, yaw: yawOut, fall, fallYaw, lift: (a.lift ? a.lift(t) : 0) + (hipH != null && running ? 0 : bounce) + sink, twist: running ? Math.sin(ph) * (big ? 0.1 : 0.14) * stride : 0 };
+      const P = { bank, nod, thigh, knee, toe, hipH, spread, lean, arm, look, roll, tor, yaw: yawOut, fall, fallYaw, lift: (a.lift ? a.lift(t) : 0) + (hipH != null && running ? 0 : bounce) + sink + (cRt && cRt.lift ? cRt.lift : 0), twist: running ? Math.sin(ph) * (big ? 0.1 : 0.14) * stride : 0 };
       // The real body plays a motion-captured sprint on straight-ahead running (not in a backpedal,
       // a shuffle, a juke or going down); arms still doing the swing join in.
       P.run = running && !back && !toyLegs && fall < 0.05 && !(M && M.active) && !juking && !(a.hurdles && a.hurdles.some((h) => t > h && t < h + 0.08)) ? { ph, w: clamp((v - 2.2) / 2.5, 0, 1) * 0.9, free: runArms ? [arm[0] === runArms[0], arm[1] === runArms[1]] : [false, false], lift: 0 } : null;
       return this.ease(st, P, running, kickK > 0 && kickK < 1, throwing, now);
+    }
+    // Who celebrates a touchdown and how: the scorer's own routine (the same one every time he
+    // scores), and the teammates nearest him running over to join in.
+    celebPlan(s) {
+      if (this._cp && this._cp.s === s) return this._cp.p;
+      let p = null;
+      const r = s && s.r, c = s && s.celebrate && s.celebrate.who;
+      if (r && r.td && c && c.fn && !s.custom) {
+        const at = c.fn(1);
+        const mates = (s.all || s.actors || [])
+          .filter((x) => x !== c && x.side === c.side && x.fn)
+          .map((x) => { const q = x.fn(1); return { x, d: Math.hypot(q.x - at.x, q.y - at.y) }; })
+          .filter((o) => o.d < 14)
+          .sort((m, n) => m.d - n.d)
+          .slice(0, 4);
+        const lu = this.f.lineupFor ? this.f.lineupFor(c.side) : null;
+        const pl = lu && lu[c.pos] && lu[c.pos][c.i];
+        const nm = pl ? pl.first + pl.last : (c.pos || '') + (c.i || 0) + c.side;
+        let h = 0;
+        for (let i = 0; i < nm.length; i++) h = (h * 31 + nm.charCodeAt(i)) % 100003;
+        const kinds = ['spike', 'dance', 'leap', 'bow', 'salute', 'sky', 'archer', 'phone', 'flex', 'spike', 'dance', 'leap'];
+        p = {
+          who: c, at, kind: kinds[h % kinds.length],
+          mates: mates.map((o) => o.x),
+          // each one sets off a moment after the whistle and runs about 7 yards a second
+          arrive: mates.map((o, i) => 0.35 + i * 0.15 + o.d / 7),
+          dist: mates.map((o) => o.d),
+        };
+        if (window.GM_CELEB) p.kind = window.GM_CELEB;
+      }
+      this._cp = { s, p };
+      return p;
+    }
+    // A celebration, second by second.
+    routine(kind, pt, cp, ix) {
+      const R = { arm: null, th: null, kn: null, lean: null, nod: null, yaw: 0, lift: 0, roll: 0 };
+      const ss = (x) => smooth(clamp(x, 0, 1));
+      if (pt < 0) return kind === 'group' ? null : R;
+      const legs = (a, b, c, d) => { R.th = [a, b]; R.kn = [c, d]; };
+      if (kind === 'spike') {
+        // Ball up high, then slammed into the turf, then a roar with both fists.
+        if (pt < 0.45) R.arm = [[1.2, 0.6, 0.5], [lerp(0.6, 3.0, ss(pt / 0.4)), 0.35, 0.2]];
+        else if (pt < 0.66) { const k = ss((pt - 0.45) / 0.15); R.arm = [[1.2, 0.6, 0.5], [lerp(3.0, 0.35, k), 0.2, 0.25]]; R.lean = 0.45 * k; legs(0.5 * k, 0.2 * k, 0.7 * k, 0.4 * k); }
+        else { const k = ss((pt - 0.8) / 0.3); R.arm = [[lerp(0.5, 1.7, k), lerp(0.3, 2.3, k), 0.9], [lerp(0.4, 1.7, k), lerp(0.3, 2.3, k), 0.9]]; R.lean = lerp(0.45, -0.18, ss((pt - 0.66) / 0.3)); R.nod = -0.3 * k; }
+      } else if (kind === 'dance') {
+        // Hips swaying, knees bouncing, arms pumping, turning side to side.
+        const w = ss((pt - 0.1) / 0.3), c = Math.sin(pt * 9), c2 = Math.sin(pt * 4.5);
+        legs((0.35 + 0.25 * c) * w, (0.35 - 0.25 * c) * w, (0.6 + 0.35 * c) * w, (0.6 - 0.35 * c) * w);
+        R.arm = [[1.0 + 0.5 * c, 1.7, 0.45], [1.0 - 0.5 * c, 1.7, 0.45]];
+        R.roll = 0.14 * c * w;
+        R.yaw = 0.55 * c2 * w;
+        R.lift = Math.abs(c) * 0.03 * w;
+        R.lean = 0.12 * w;
+      } else if (kind === 'leap') {
+        // Leaps with a fist punched at the sky, lands, does it again.
+        const u = (pt % 1.15) / 1.15, air = u < 0.45 ? Math.sin((u / 0.45) * Math.PI) : 0, crouch = u >= 0.45 && u < 0.6 ? Math.sin(((u - 0.45) / 0.15) * Math.PI) : 0;
+        R.lift = air * 0.42;
+        legs(0.9 * air + 0.7 * crouch, 0.5 * air + 0.7 * crouch, 1.4 * air + 1.1 * crouch, 0.9 * air + 1.1 * crouch);
+        R.arm = [[1.0, 1.5, 0.5], [lerp(1.5, 3.05, air), lerp(1.2, 0.1, air), 0.2]];
+        R.lean = -0.1 * air + 0.3 * crouch;
+        R.nod = -0.3 * air;
+      } else if (kind === 'bow') {
+        // A slow, deep bow to the crowd, one arm across his waist.
+        const k = ss((pt - 0.2) / 0.4) * (1 - ss((pt - 1.8) / 0.4));
+        R.lean = 1.0 * k;
+        R.arm = [[lerp(0.1, 0.55, k), 0.2, lerp(0.1, 1.0, k)], [lerp(0.2, 0.6, k), lerp(0.3, 1.9, k), lerp(0.1, -0.55, k)]];
+        R.nod = 0.2 * k;
+      } else if (kind === 'salute') {
+        // Stands tall and holds a salute.
+        const k = ss((pt - 0.15) / 0.3);
+        R.arm = [[0.05, 0.1, 0.1], [lerp(0.3, 1.25, k), lerp(0.3, 2.55, k), lerp(0.1, 1.15, k)]];
+        R.lean = -0.06;
+        R.nod = -0.1 * k;
+      } else if (kind === 'sky') {
+        // Drops to a knee and points both hands to the sky.
+        const k = ss((pt - 0.1) / 0.45);
+        legs(lerp(0, 1.45, k), lerp(0, -0.15, k), lerp(0, 1.55, k), lerp(0, 1.95, k));
+        R.arm = [[lerp(0.5, 3.0, ss((pt - 0.5) / 0.4)), 0.05, 0.18], [lerp(0.5, 3.0, ss((pt - 0.5) / 0.4)), 0.05, 0.18]];
+        R.nod = -0.45 * ss((pt - 0.5) / 0.4);
+        R.lean = -0.05;
+      } else if (kind === 'archer') {
+        // Turns side-on, draws a bow and lets the arrow fly into the stands.
+        const k = ss((pt - 0.1) / 0.35), rel = pt > 1.3 ? ss((pt - 1.3) / 0.12) : 0;
+        R.yaw = 1.2 * k;
+        R.arm = [[lerp(0.3, 1.6, k), 0.02, lerp(0.1, 0.35, k)], [lerp(0.3, 1.6, k), lerp(0.2, 2.5 * (1 - rel), k), lerp(0.1, 0.15 + rel * 0.9, k)]];
+        legs(0.3 * k, -0.15 * k, 0.35 * k, 0.1 * k);
+        R.nod = -0.15 * k;
+      } else if (kind === 'phone') {
+        // Picks up the phone: hand to the side of his helmet, other hand on his hip.
+        const k = ss((pt - 0.15) / 0.3);
+        R.arm = [[lerp(0.1, -0.25, k), lerp(0.2, 1.75, k), lerp(0.1, 0.85, k)], [lerp(0.4, 2.35, k), lerp(0.3, 2.6, k), lerp(0.1, 0.55, k)]];
+        R.yaw = Math.sin(pt * 2) * 0.25 * k;
+        R.lean = -0.05;
+      } else if (kind === 'flex') {
+        const k = ss(pt / 0.3);
+        R.arm = [[1.9 + Math.sin(pt * 6) * 0.1, 2.3 * k, 0.9], [1.9 + Math.sin(pt * 6 + 1) * 0.1, 2.3 * k, 0.9]];
+        R.lean = -0.15 * k;
+        R.nod = -0.25 * k;
+        legs(0.15 * k, 0.15 * k, 0.3 * k, 0.3 * k);
+      } else if (kind === 'wings') {
+        // Arms out wide, flapping.
+        const k = ss(pt / 0.3), c = Math.sin(pt * 10);
+        R.arm = [[1.45, 0.1, lerp(0.2, 1.35 + 0.3 * c, k)], [1.45, 0.1, lerp(0.2, 1.35 + 0.3 * c, k)]];
+        R.lean = 0.35 * k;
+        R.yaw = Math.sin(pt * 3) * 0.4 * k;
+      } else if (kind === 'group') {
+        // Running over to the scorer, then jumping with him, arms up, slapping hands.
+        if (pt < 0) return null;
+        const u = ((pt + (ix || 0) * 0.27) % 0.9) / 0.9, air = u < 0.5 ? Math.sin((u / 0.5) * Math.PI) : 0;
+        R.lift = air * 0.28;
+        legs(0.6 * air, 0.4 * air, 1.0 * air, 0.8 * air);
+        R.arm = ix % 2 ? [[2.9, 0.25, 0.3], [2.9, 0.25, 0.3]] : [[2.8, 0.3, 0.35], [lerp(1.6, 2.9, air), 0.4, 0.2]];
+        R.nod = -0.2 * air;
+      } else if (kind === 'head') {
+        // Hands on top of the helmet.
+        const k = ss(pt / 0.5);
+        R.arm = [[lerp(0.2, 2.55, k), lerp(0.2, 2.2, k), lerp(0.1, 0.7, k)], [lerp(0.2, 2.55, k), lerp(0.2, 2.2, k), lerp(0.1, 0.7, k)]];
+        R.nod = 0.15 * k;
+      } else if (kind === 'hips') {
+        R.arm = [[-0.25, 1.75, 0.85], [-0.25, 1.75, 0.85]];
+        R.nod = 0.3 * ss(pt / 0.6);
+      } else if (kind === 'knees') {
+        const k = ss(pt / 0.5);
+        R.arm = [[1.25, 0.15, 0.2], [1.25, 0.15, 0.2]];
+        R.lean = 0.75 * k;
+        legs(0.55 * k, 0.55 * k, 0.85 * k, 0.85 * k);
+        R.nod = 0.2 * k;
+      }
+      return R;
     }
     // A tackle, move by move, in seconds from the hit. The tackler sinks his hips, strikes and
     // wraps up (or leaves his feet for the legs); the carrier is knocked off his feet, driven back,
@@ -24317,6 +24467,16 @@ void main(){
           nf++;
         }
         r.root.visible = true;
+        if (f._overAt && e.kind === 'p') {
+          const cp = this.celebPlan(s), mi = cp ? cp.mates.indexOf(a) : -1;
+          if (mi >= 0) {
+            // Teammates run to the scorer and crowd around him.
+            const pt = (performance.now() - f._overAt) / 1000, d = cp.dist[mi];
+            const k = smooth(clamp((pt - 0.35 - mi * 0.15) / Math.max(0.2, d / 7), 0, 1));
+            const ang = mi * 1.6 + 0.6, tx = cp.at.x + Math.sin(ang) * 1.0, ty = cp.at.y + Math.cos(ang) * 1.0;
+            e.p = { x: lerp(e.p.x, tx, k), y: lerp(e.p.y, ty, k) };
+          }
+        }
         r.dress(this.kitFor(e, a, t));
         const P = this.poseFor(e, a, s, t, now, ballP);
         r.pose(P);
@@ -24401,12 +24561,37 @@ void main(){
         const near = (r) => r && r.root.visible && Math.hypot(r.root.position.x - ball.x, r.root.position.z - ball.y) < 1.4;
         if (s.carrier && s.carrier._rig3 && h < 1.7 && near(s.carrier._rig3) && !(s.tCatch != null && t < s.tCatch + 0.02 && s.tgtA === s.carrier)) held = s.carrier._rig3;
         if (!held && s.qbA && s.qbA._rig3 && s.tThrow != null && t < s.tThrow && near(s.qbA._rig3)) held = s.qbA._rig3;
-        if (held) {
+        const cp = f._overAt ? this.celebPlan(s) : null;
+        const ptc = cp ? (performance.now() - f._overAt) / 1000 : 0;
+        if (cp && cp.kind === 'spike' && ptc > 0.62 && held) {
+          // Spiked: off the turf in a high bounce, then skittering away.
+          if (!cp.rel) {
+            held.root.updateMatrixWorld(true);
+            const q = new THREE.Vector3();
+            held.anchor.getWorldPosition(q);
+            const ang = Math.random() * Math.PI * 2;
+            cp.rel = { x: q.x, z: q.z, h: Math.max(0.2, q.y), dx: Math.sin(ang), dz: Math.cos(ang) };
+          }
+          const R0 = cp.rel, u = ptc - 0.62, tf = R0.h / 9;
+          let h = u < tf ? R0.h - 9 * u : 0;
+          if (u >= tf) {
+            let b = u - tf;
+            for (const [H, T] of [[1.1, 0.95], [0.35, 0.53], [0.1, 0.28]]) {
+              if (b < T) { h = H * 4 * (b / T) * (1 - b / T); break; }
+              b -= T;
+            }
+          }
+          const sl = u < tf ? 0 : 2.2 * (1 - Math.exp(-(u - tf) * 1.4));
+          bm.position.set(R0.x + R0.dx * sl, Math.max(0.1, h + 0.1), R0.z + R0.dz * sl);
+          bm.rotation.set(u * 9, u * 4, 0);
+          held = null;
+          this.lastBall = null;
+        } else if (held) {
           held.root.updateMatrixWorld(true);
           held.anchor.getWorldPosition(bm.position);
           held.anchor.getWorldQuaternion(bm.quaternion);
           bm.rotateX(Math.PI / 2);
-        } else {
+        } else if (!(cp && cp.rel)) {
           bm.position.set(ball.x, h, ball.y);
           const lp = this.lastBall;
           if (lp && Math.hypot(ball.x - lp.x, ball.y - lp.y, h - lp.h) > 0.02) {
@@ -24414,7 +24599,7 @@ void main(){
             if (h > 1.6) bm.rotateZ(now / 40);
           }
         }
-        this.lastBall = { x: ball.x, y: ball.y, h };
+        if (!(cp && cp.rel)) this.lastBall = { x: ball.x, y: ball.y, h };
       }
       if (this.crowdU) {
         this.crowdU.time.value = (now % 600000) / 1000;
@@ -26823,7 +27008,8 @@ void main(){
           continue;
         }
         void quarterBefore;
-        await sleep((animate ? 1100 : r.note ? 450 : 700) / this.speed);
+        // a touchdown gets time for the celebration
+        await sleep((animate ? (r.td ? 2800 : 1100) : r.note ? 450 : 700) / this.speed);
       }
       if (!this.dead && g.over) this.finish();
     }
